@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<style>
+:root { color-scheme: light; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+</style>
+<title>わくわくスタンプラリー</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="css/kuku.css">
+<link rel="stylesheet" href="css/games.css">
+<link rel="stylesheet" href="css/proof.css">
+<link rel="icon" type="image/webp" href="magic-guide-ruffles.webp">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f3e9ff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="pwa/icon-192.png">
+</head>
+<body>
+<div class="app-shell" id="app" lang="ja">
+  <header class="site-header">
+    <div class="brand">
+      <span class="brand-heart" aria-hidden="true" data-text="♥"></span>
+      <div>
+        <p class="brand-owner" data-text=""></p>
+        <p class="brand-title" data-text="わくわくスタンプラリー"></p>
+      </div>
+    </div>
+    <nav class="site-nav" aria-label="がめんを えらぶ">
+      <a href="#today" data-route="today"><span aria-hidden="true" data-text="☀"></span><span data-text="きょう"></span></a>
+      <a href="#play" data-route="play"><span aria-hidden="true" data-text="🎮"></span><span data-text="あそぶ"></span></a>
+      <a href="#kuku" data-route="kuku"><span aria-hidden="true" data-text="✖️"></span><span data-text="クク"></span></a>
+      <a href="#dress" data-route="dress"><span aria-hidden="true" data-text="🎀"></span><span data-text="きせかえ"></span><span id="dress-dot" class="tab-dot" hidden><span class="sr-only" data-text="あたらしい おとどけもの"></span></span></a>
+      <a href="#book" data-route="book"><span aria-hidden="true" data-text="📖"></span><span class="nav-wide" data-text="シールちょう"></span><span class="nav-short" data-text="シール"></span></a>
+    </nav>
+    <button class="gear" id="open-adult" type="button" aria-label="おとなメニュー" data-text="⚙"></button>
+  </header>
+
+  <main id="main">
+    <section id="view-today" aria-label="きょう">
+      <a class="summary" href="#gift">
+        <div class="summary-total">
+          <span class="summary-symbol" aria-hidden="true" data-text="★"></span>
+          <div>
+            <div data-text="ぜんぶで"></div>
+            <div><strong id="total"></strong><span data-text="こ"></span></div>
+          </div>
+        </div>
+        <div class="summary-reward" id="summary-reward">
+          <span class="summary-symbol" aria-hidden="true" data-text="🎁"></span>
+          <div class="summary-reward-copy">
+            <p class="eyebrow" data-text="つぎの ごほうび"></p>
+            <p class="summary-reward-name" id="reward-name"></p>
+          </div>
+          <div class="summary-progress" id="summary-progress">
+            <div><strong id="reward-status"></strong><span id="reward-count"></span></div>
+            <progress id="reward-meter" value="0" max="10" aria-label="ごほうびまでの シール"></progress>
+          </div>
+          <span class="summary-arrow" aria-hidden="true" data-text="›"></span>
+        </div>
+      </a>
+      <div class="dashboard">
+        <section class="paper map-card" aria-labelledby="map-location" id="map-card">
+          <div class="map-heading">
+            <h1 id="map-location" tabindex="-1"></h1>
+            <span class="loop-badge" id="map-loop" hidden></span>
+            <span class="map-tally" id="map-count"></span>
+          </div>
+          <div class="map-world" id="map-world">
+            <img class="map-picture" id="map-picture" alt="" width="1536" height="1024">
+            <div class="map-guide" role="img">
+              <div id="map-effect" class="look-effect" aria-hidden="true"></div>
+              <img id="map-outfit" src="magic-guide-ruffles.webp" width="628" height="900" alt="">
+              <span id="map-outfit-name" class="map-outfit-name"></span>
+            </div>
+            <span class="buddy-tile map-buddy" id="map-buddy" aria-hidden="true" hidden></span>
+            <ol class="map-stops" id="map-stops" aria-label="シールを はる ばしょ"></ol>
+          </div>
+          <div class="map-controls">
+            <button class="map-button" id="previous-map" type="button" data-text="‹ まえの マップ"></button>
+            <div class="map-pagination">
+              <p class="map-page" id="map-page"></p>
+              <p class="map-hint" id="map-hint"></p>
+            </div>
+            <button class="map-button" id="next-map" type="button"></button>
+          </div>
+          <div class="guide-speech">
+            <img class="portrait" id="speech-outfit" src="magic-guide-ruffles.webp" width="628" height="900" alt="">
+            <span class="buddy-tile speech-buddy" id="speech-buddy" aria-hidden="true" hidden></span>
+            <p id="guide-line"></p>
+          </div>
+        </section>
+
+        <section class="paper challenge-card" aria-labelledby="challenge-title">
+          <p class="eyebrow" id="today-date"></p>
+          <h2 id="challenge-title"><span data-text="きょうの チャレンジ"></span> <span id="kuku-master" class="master-badge" aria-label="ククマスター" data-text="🏅" hidden></span></h2>
+          <div class="today-chips">
+            <a class="chip" id="kuku-chip" href="#kuku"></a>
+            <button class="chip" id="test-chip" type="button" data-text="💯 100てん"></button>
+            <a class="chip" id="play-chip" href="#play"></a>
+          </div>
+          <ul class="challenge-list" id="challenge-list"></ul>
+        </section>
+      </div>
+    </section>
+    <section class="paper extra-view" id="view-play" aria-labelledby="play-title" hidden>
+      <header class="view-heading"><h1 id="play-title" tabindex="-1" data-text="あそぶ"></h1></header>
+      <div class="view-content"></div>
+    </section>
+    <section class="paper extra-view" id="view-kuku" aria-labelledby="kuku-title" hidden>
+      <header class="view-heading"><h1 id="kuku-title" tabindex="-1" data-text="クク チャレンジ"></h1></header>
+      <div class="view-content"></div>
+    </section>
+    <section class="paper extra-view" id="view-dress" aria-labelledby="dress-title" hidden>
+      <header class="view-heading"><h1 id="dress-title" tabindex="-1" data-text="きせかえ"></h1></header>
+      <div class="view-content"></div>
+    </section>
+    <section class="paper extra-view" id="view-album" aria-labelledby="album-title" hidden>
+      <header class="view-heading"><h1 id="album-title" tabindex="-1" data-text="アルバム"></h1></header>
+      <div class="view-content"></div>
+    </section>
+    <section class="paper extra-view" id="view-book" aria-labelledby="book-title" hidden>
+      <header class="view-heading">
+        <h1 id="book-title" tabindex="-1" data-text="シールちょう"></h1>
+        <p class="view-total" id="book-total"></p>
+        <div class="book-links">
+          <a class="map-button" href="#gift" data-text="🎁 ごほうび"></a>
+          <a class="map-button" href="#album" data-text="📷 アルバム"></a>
+        </div>
+      </header>
+      <div class="loop-controls" id="book-loops" role="group" aria-label="しゅうを えらぶ" hidden></div>
+      <ul class="book-maps" id="book-maps"></ul>
+      <h2 data-text="チャレンジべつの かず"></h2>
+      <ul class="book-counts" id="book-counts"></ul>
+    </section>
+
+    <section class="paper extra-view" id="view-gift" aria-labelledby="gift-title" hidden>
+      <header class="view-heading">
+        <h1 id="gift-title" tabindex="-1" data-text="ごほうび"></h1>
+        <p class="view-total" id="gift-total"></p>
+      </header>
+      <ul class="gift-list" id="gift-waiting"></ul>
+      <section id="gift-history" hidden>
+        <h2 data-text="もらった ごほうび"></h2>
+        <ul class="gift-list" id="gift-given"></ul>
+      </section>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span id="storage-kind" hidden data-text="いまは この きかいだけに たまるよ"></span>
+    <span id="storage-issue" role="status"></span>
+  </footer>
+</div>
+
+<dialog class="adult-dialog" id="adult-menu" aria-labelledby="adult-title" lang="ja">
+  <header class="adult-heading">
+    <h2 id="adult-title" data-text="おとなメニュー"></h2>
+    <button id="close-adult" class="map-button" type="button" data-text="閉じる"></button>
+  </header>
+
+  <form class="adult-access" id="pin-form">
+    <p id="pin-instruction"></p>
+    <label class="field">
+      <span data-text="暗証番号（4桁）"></span>
+      <input name="pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required>
+    </label>
+    <label class="field" id="pin-repeat-field" hidden>
+      <span data-text="暗証番号（確認）"></span>
+      <input name="repeatPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off">
+    </label>
+    <button class="adult-primary" id="pin-submit" type="submit"></button>
+    <p class="adult-message" id="pin-message" role="status"></p>
+  </form>
+
+  <div id="adult-tools" hidden>
+    <nav class="adult-tabs" aria-label="おとなメニューの項目">
+      <button class="map-button" type="button" data-adult-tab="challenges" data-text="チャレンジ"></button>
+      <button class="map-button" type="button" data-adult-tab="rewards" data-text="ごほうび"></button>
+      <button class="map-button" type="button" data-adult-tab="stamps" data-text="シールの修正"></button>
+      <button class="map-button" type="button" data-adult-tab="games" data-text="クク・あそび"></button>
+      <button class="map-button" type="button" data-adult-tab="proof" data-text="みせて シール"></button>
+      <button class="map-button" type="button" data-adult-tab="backup" data-text="控え・その他"></button>
+    </nav>
+    <p class="adult-message" id="adult-message" role="status"></p>
+
+    <section id="adult-challenges" aria-labelledby="adult-challenges-title">
+      <h3 id="adult-challenges-title" data-text="チャレンジ"></h3>
+      <ul class="adult-list" id="edit-challenges"></ul>
+      <form class="adult-form" id="challenge-form">
+        <h4 id="challenge-form-title"></h4>
+        <p class="field-help" data-text="名前はひらがなで、ことばの間に空白を入れてください。"></p>
+        <label class="field">
+          <span data-text="チャレンジ名"></span>
+          <input name="label" type="text" maxlength="60" required>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span data-text="シールの絵文字"></span>
+            <input name="icon" type="text" maxlength="24" list="stamp-icons" value="🌟" required>
+            <datalist id="stamp-icons">
+              <option value="🌟"></option><option value="🥕"></option><option value="🍚"></option>
+              <option value="✏️"></option><option value="📚"></option><option value="🧺"></option>
+              <option value="🐰"></option><option value="🌷"></option><option value="🍓"></option>
+              <option value="🐱"></option><option value="🌈"></option><option value="🦋"></option>
+              <option value="🎹"></option><option value="💃"></option><option value="🎵"></option>
+              <option value="⚽"></option><option value="🦷"></option>
+            </datalist>
+          </label>
+          <label class="field">
+            <span data-text="1日の上限"></span>
+            <select name="perDay">
+              <option value="1" data-text="1回"></option>
+              <option value="2" data-text="2回"></option>
+              <option value="3" data-text="3回"></option>
+            </select>
+          </label>
+          <label class="field">
+            <span data-text="貼り方"></span>
+            <select name="proof">
+              <option value="none" data-text="できた！で貼る"></option>
+              <option value="photo" data-text="写真を送って貼る"></option>
+              <option value="video" data-text="動画を送って貼る"></option>
+            </select>
+          </label>
+          <label class="field check-field">
+            <input name="active" type="checkbox" checked><span data-text="「きょう」に出す"></span>
+          </label>
+        </div>
+        <div class="adult-actions">
+          <button class="adult-primary" type="submit" data-text="保存"></button>
+          <button class="map-button" type="button" id="reset-challenge" data-text="変更を取り消す" hidden></button>
+        </div>
+      </form>
+    </section>
+
+    <section id="adult-rewards" aria-labelledby="adult-rewards-title" hidden>
+      <h3 tabindex="-1" id="adult-rewards-title" data-text="ごほうび"></h3>
+      <ul class="adult-list" id="edit-rewards"></ul>
+      <form class="adult-form" id="reward-form">
+        <h4 id="reward-form-title"></h4>
+        <div class="field-row">
+          <label class="field wide-field">
+            <span data-text="ごほうび名"></span>
+            <input name="label" type="text" maxlength="60" required>
+          </label>
+          <label class="field">
+            <span data-text="必要なシール数"></span>
+            <input name="goal" type="number" inputmode="numeric" min="1" max="999" step="1" value="10" required>
+          </label>
+        </div>
+        <div class="adult-actions">
+          <button class="adult-primary" type="submit" data-text="保存"></button>
+          <button class="map-button" type="button" id="reset-reward" data-text="変更を取り消す" hidden></button>
+        </div>
+      </form>
+    </section>
+
+    <section id="adult-stamps" aria-labelledby="adult-stamps-title" hidden>
+      <h3 id="adult-stamps-title" data-text="シールの修正"></h3>
+      <form class="adult-form" id="past-stamp-form">
+        <h4 data-text="押し忘れたシールを追加"></h4>
+        <div class="field-row">
+          <label class="field">
+            <span data-text="日付"></span>
+            <input name="date" type="date" required>
+          </label>
+          <label class="field wide-field">
+            <span data-text="チャレンジ"></span>
+            <select name="challenge" required></select>
+          </label>
+        </div>
+        <button class="adult-primary" type="submit" data-text="シールを追加"></button>
+      </form>
+      <div id="stamp-history"></div>
+    </section>
+
+    <section id="adult-games" aria-labelledby="adult-games-title" hidden>
+      <h3 id="adult-games-title" data-text="クク・あそび"></h3>
+      <form class="adult-form" id="games-settings">
+        <label class="field">
+          <span data-text="ククのシールの1日の上限"></span>
+          <select name="kukuPerDay">
+            <option value="0" data-text="0こ"></option>
+            <option value="1" data-text="1こ"></option>
+            <option value="2" data-text="2こ"></option>
+            <option value="3" data-text="3こ"></option>
+          </select>
+        </label>
+        <label class="field check-field">
+          <input name="games" type="checkbox"><span data-text="ミニゲームを出す"></span>
+        </label>
+        <button class="adult-primary" type="submit" data-text="保存"></button>
+      </form>
+      <div class="adult-form">
+        <h4 data-text="ククの進み具合"></h4>
+        <p id="adult-kuku-progress"></p>
+        <button class="map-button" id="reset-kuku" type="button" data-text="ククの進み具合を消す"></button>
+      </div>
+      <div class="adult-form">
+        <h4 id="adult-game-count"></h4>
+        <div class="adult-actions">
+          <button class="map-button" id="bonus-game" type="button" data-text="今日の回数を1回足す"></button>
+          <button class="map-button" id="reset-games" type="button" data-text="今日の回数を0にする"></button>
+        </div>
+      </div>
+    </section>
+    <section id="adult-proof" aria-labelledby="adult-proof-title" hidden>
+      <h3 id="adult-proof-title" data-text="みせて シール"></h3>
+      <div id="adult-proof-content"></div>
+    </section>
+
+    <section id="adult-backup" aria-labelledby="adult-backup-title" hidden>
+      <h3 id="adult-backup-title" data-text="控え・その他"></h3>
+      <div class="adult-form">
+        <label class="field">
+          <span data-text="書き出し・読み込み用のデータ"></span>
+          <textarea id="backup-data" rows="5" spellcheck="false" autocomplete="off"></textarea>
+        </label>
+        <p class="field-help" data-text="控えの文字を貼り付けると設定を取り込み、同じIDのシールを1つにまとめます。書き出しには写真そのものは入りません。"></p>
+        <div class="adult-actions">
+          <button class="map-button" id="export-backup" type="button" data-text="書き出し"></button>
+          <button class="map-button" id="copy-backup" type="button" data-text="コピー"></button>
+          <button class="adult-primary" id="import-backup" type="button" data-text="読み込み"></button>
+        </div>
+      </div>
+      <div class="adult-form" id="reset-all-box">
+        <h4 data-text="全部リセット"></h4>
+        <p class="field-help" data-text="シール・着せかえ・ククの進み具合・ミニゲームの記録・ごほうびの「渡した」を全部消して、最初からにします。チャレンジとごほうびの中身、名前・暗証番号などの設定は残ります。消す前の状態は控えとして1つ残り、「リセット前に戻す」で戻せます。"></p>
+        <label class="field">
+          <span data-text="確認のため「リセット」と入力してください"></span>
+          <input id="reset-all-word" type="text" autocomplete="off" spellcheck="false">
+        </label>
+        <div class="adult-actions">
+          <button class="map-button" id="reset-all" type="button" data-text="全部リセットする" disabled></button>
+          <button class="map-button" id="undo-reset" type="button" hidden></button>
+        </div>
+      </div>
+      <form class="adult-form" id="preferences-form">
+        <h4 data-text="音・名前・暗証番号"></h4>
+        <label class="field check-field">
+          <input name="sound" type="checkbox"><span data-text="シールを貼るときの音を鳴らす"></span>
+        </label>
+        <div class="field-row">
+          <label class="field">
+            <span data-text="魔法少女の名前"></span>
+            <input name="guideName" maxlength="24">
+          </label>
+          <label class="field">
+            <span data-text="子猫の名前"></span>
+            <input name="catName" maxlength="24">
+          </label>
+        </div>
+        <label class="field">
+          <span data-text="新しい暗証番号（変更するときだけ）"></span>
+          <input name="pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off">
+        </label>
+        <button class="adult-primary" type="submit" data-text="保存"></button>
+      </form>
+    </section>
+  </div>
+</dialog>
+
+<dialog class="adult-dialog confirm-dialog" id="confirm-action" aria-labelledby="confirm-title" aria-describedby="confirm-text" lang="ja">
+  <form method="dialog">
+    <h2 id="confirm-title" data-text="確認"></h2>
+    <p id="confirm-text"></p>
+    <label class="field check-field" id="confirm-photo-field" hidden>
+      <input id="confirm-photo" type="checkbox"><span data-text="写真も消す"></span>
+    </label>
+    <div class="adult-actions">
+      <button class="map-button" value="cancel" type="submit" autofocus data-text="やめる"></button>
+      <button class="adult-primary" value="yes" type="submit" id="confirm-yes"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="adult-dialog" id="proof-dialog" aria-labelledby="proof-title" lang="ja">
+  <header class="adult-heading">
+    <h2 id="proof-title" data-text="みせて シール"></h2>
+    <form method="dialog"><button class="map-button" type="submit" data-text="やめる"></button></form>
+  </header>
+  <div id="proof-content"></div>
+</dialog>
+
+<dialog class="celebration" id="celebration" aria-labelledby="celebration-title" aria-describedby="celebration-total celebration-message">
+  <div class="celebration-scene" lang="ja">
+    <img class="celebration-guide" id="celebration-outfit" src="magic-guide-ruffles.webp" width="628" height="900" alt="">
+    <div class="celebration-copy">
+      <div class="sticker-stage">
+        <div class="sticker-particles" id="sticker-particles" aria-hidden="true"></div>
+        <span class="celebration-sticker" id="celebration-sticker" aria-hidden="true"></span>
+      </div>
+      <h2 id="celebration-title" data-text="シールを はったよ！"></h2>
+      <strong id="celebration-total"></strong>
+      <p id="celebration-message"></p>
+      <button type="button" class="celebration-skip" data-text="マップを みる"></button>
+      <a class="celebration-skip" id="celebration-dress" href="#dress" data-text="みに いく" hidden></a>
+      <a class="celebration-skip" id="celebration-gift" href="#gift" data-text="ごほうびを みる" hidden></a>
+    </div>
+  </div>
+</dialog>
+
+<div class="action-toast" id="undo-toast" hidden lang="ja">
+  <span id="undo-text"></span>
+  <button class="map-button" type="button" id="undo-stamp" data-text="いまのは まちがい"></button>
+</div>
+<p class="sr-only" id="announcement" role="status" aria-live="polite"></p>
+
+<script>
+(function () {
+  var key = "stamp-rally-owner-name";
+  try {
+    var name = new URLSearchParams(location.search).get("name");
+    if (name) localStorage.setItem(key, name.slice(0, 12));
+    else name = localStorage.getItem(key);
+    if (name) {
+      name = name.slice(0, 12);
+      var owner = document.querySelector(".brand-owner");
+      if (owner) owner.dataset.text = name + "の";
+      document.title = name + "の わくわくスタンプラリー";
+    }
+  } catch (error) {}
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+    });
+  }
+})();
+</script>
+<script src="js/maps.js"></script>
+<script src="js/collection.js"></script>
+<script src="js/logic.js"></script>
+<script src="js/store-local.js"></script>
+<script src="js/store-artifact.js"></script>
+<script src="js/store.js"></script>
+<script src="js/celebrate.js"></script>
+<script src="js/dress.js"></script>
+<script src="js/kuku-data.js"></script>
+<script src="js/kuku.js"></script>
+<script src="js/games/common.js"></script>
+<script src="js/games/hide.js"></script>
+<script src="js/games/cards.js"></script>
+<script src="js/games/catch.js"></script>
+<script src="js/games/wand.js"></script>
+<script src="js/games/rhythm.js"></script>
+<script src="js/play.js"></script>
+<script src="js/proof.js"></script>
+<script src="js/album.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
