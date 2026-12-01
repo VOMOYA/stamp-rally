@@ -14,13 +14,15 @@
     { id: "rainbow", name: "にじいろの ドレス", image: "outfit-rainbow.webp", at: 100, set: "rainbow" },
   ];
 
-  const nakamaEvery = 10;                                  // なかま＝10こごと（第3弾で 10・20・30 を選べるようにする）
+  const nakamaEvery = 10;
+  const nakamaIntervals = [10, 20, 30];
   const frame = { side: 0.10, top: 0.19 };                 // なかまの わく：キャラの絵の幅を1として 左右0.10・上0.19 の よゆう
 
   const series = [
     { id: "friends", name: "ともだち", emoji: "🌟" },
     { id: "partners", name: "あいぼう", emoji: "🐾" },
     { id: "start", name: "はじまり", emoji: "🌱" },
+    { id: "special", name: "とくべつな なかま", emoji: "✨" },
   ];
 
   // 絵がまだの どうぶつに入れておく仮の取り付け位置（絵を入れたら道具の数字に置きかえる）
@@ -124,7 +126,7 @@
       names: ["はりり", "このは", "モカ"] }),
     friend({ id: "pegasus", series: "partners", slot: 10, species: "ペガサス", emoji: "🐴",
       image: "nakama-pegasus.webp", ready: true,
-      anchors: { head: { x: 0.800, y: 0.150, w: 0.30, r: 8 }, back: { x: 0.62, y: 0.58, w: 0.95 }, hand: { x: 0.90, y: 0.78, w: 0.20 } },
+      anchors: { head: { x: 0.690, y: 0.150, w: 0.32, r: 6 }, back: { x: 0.62, y: 0.58, w: 0.95 }, hand: { x: 0.90, y: 0.78, w: 0.20 } },
       hello: "くもの うえまで いこう！", like: "そらを とぶこと", secret: "はねに あさつゆが のると きらきらするよ",
       names: ["つばさ", "ペルル", "こむぎ"] }),
 
@@ -178,6 +180,22 @@
       personality: "ゆめみがち。みんなをつなぐ。ふわっと話す。",
       hello: "にじの むこうを みてみたいな", like: "にじと ふわふわの くも", secret: "くもの かたちを みて おはなしを つくるよ",
       names: ["にじか", "そよ", "アリア"] }),
+    // 絵を入れたら、各定義の anchors を合わせて ready: true にする。
+    friend({ id: "parakeet", series: "special", species: "うたが すきな インコ", emoji: "🦜",
+      image: "nakama-parakeet.webp", ready: true,
+      anchors: { head: { x: 0.540, y: 0.150, w: 0.34, r: 0 }, back: { x: 0.48, y: 0.58, w: 0.90 }, hand: { x: 0.82, y: 0.74, w: 0.20 } }, special: { key: "piano", count: 30 },
+      hello: "ピアノの おとが きこえて、あいに きたよ",
+      like: "うたを うたうこと", secret: "あめの おとも おんがくに きこえるよ", names: ["うた", "ぴぴ", "おと"] }),
+    friend({ id: "penguin", series: "special", species: "ステップの ペンギン", emoji: "🐧",
+      image: "nakama-penguin.webp", ready: true,
+      anchors: { head: { x: 0.520, y: 0.120, w: 0.36, r: 0 }, back: { x: 0.52, y: 0.55, w: 0.95 }, hand: { x: 0.86, y: 0.74, w: 0.20 } }, special: { key: "dance", count: 30 },
+      hello: "ダンスの ステップが きこえて、あいに きたよ",
+      like: "リズムに あわせて おどること", secret: "こおりの うえでも くるりと おどれるよ", names: ["ぽん", "リズム", "ぺぺ"] }),
+    friend({ id: "babydragon", series: "special", species: "かずの ベビードラゴン", emoji: "🐉",
+      image: "nakama-babydragon.webp", ready: true,
+      anchors: { head: { x: 0.610, y: 0.150, w: 0.38, r: 2 }, back: { x: 0.58, y: 0.62, w: 0.90 }, hand: { x: 0.90, y: 0.78, w: 0.18 } }, special: { key: "kuku", count: 30, master: true },
+      hello: "ククの こえが きこえて、あいに きたよ",
+      like: "ほしを かぞえること", secret: "パチパチ はじける ひのこも かぞえるよ", names: ["かず", "ルゥ", "ほむら"] }),
   ];
 
   // アクセサリー。ready: false のあいだは絵文字で出す。絵（acc-<id>.webp）を入れたら ready: true
@@ -336,7 +354,7 @@
   }
 
   const api = {
-    outfits, series, nakama, accessories, slotNames, buddies, nakamaEvery, frame,
+    outfits, series, nakama, accessories, slotNames, buddies, nakamaEvery, nakamaIntervals, frame,
     bondSteps, medalSteps, medalKeys, effects, gems, gemAccessories, guideKitten, outfitImage, showEffect,
   };
   if (typeof module === "object" && module.exports) module.exports = api;

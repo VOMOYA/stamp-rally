@@ -78,7 +78,8 @@
     if (state.play.sent.includes(signature)) return "duplicate";
     const current = challenge.id === "test100"
       ? (state.settings.test100 && root.StampLogic.specialChallenge(challenge.id, state.settings))
-      : state.challenges.find((entry) => entry.id === challenge.id && entry.active && entry.proof === challenge.proof);
+      : state.challenges.find((entry) => entry.id === challenge.id
+        && root.StampLogic.activeChallenge(entry) && entry.proof === challenge.proof);
     if (!current || !root.StampLogic.remainingForDay(current, [...state.stamps, ...state.play.pending], date)) {
       return "limit";
     }

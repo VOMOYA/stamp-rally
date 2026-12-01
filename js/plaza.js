@@ -24,7 +24,7 @@
 
   function dressedScene(state) {
     const total = state.stamps.length;
-    const { bg, items } = logic.plazaScene(total, state.play);
+    const { bg, items } = logic.plazaScene(total, state.play, state.settings.nakamaEvery);
     const { outfit } = logic.equippedLook(total, state.play);
     return { bg, outfit, items: items.map((item) => {
       const id = item.id === "guide" ? "kitten" : item.id;
@@ -177,7 +177,7 @@
     const sizeField = element("label", "plaza-field");
     sizeField.append(element("span", "", "おおきさ"), size);
     const reset = button("map-button", "ならべなおす", () => {
-      const defaults = logic.plazaScene(state.stamps.length, { ...state.play, plaza: null });
+      const defaults = logic.plazaScene(state.stamps.length, { ...state.play, plaza: null }, state.settings.nakamaEvery);
       for (const item of scene.items) {
         const start = defaults.items.find(({ id }) => id === item.id);
         Object.assign(item, start);

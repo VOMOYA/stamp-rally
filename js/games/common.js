@@ -38,7 +38,7 @@
   function cast(state) {
     const { StampCollection: collection, StampLogic: logic, StampMaps: { maps } } = root;
     const total = state.stamps.length;
-    const unlocked = logic.availableLook(total, state.play).buddy;
+    const unlocked = logic.availableLook(total, state.play, state.settings?.nakamaEvery).buddy;
     const { outfit } = logic.equippedLook(total, state.play);
     const base = collection.outfits[0];
     const dressed = collection.outfits.find((item) => item.id === outfit) ?? base;

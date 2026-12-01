@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "stamp-rally-20261201162927";
+const CACHE = "stamp-rally-20261201165506";
 const FILES = [
   "./",
   "acc-angelwings.webp",
@@ -280,6 +280,7 @@ const FILES = [
   "magic-guide-ruffles.webp",
   "manifest.webmanifest",
   "moonlit-grove.webp",
+  "nakama-babydragon.webp",
   "nakama-chameleon.webp",
   "nakama-flamingo.webp",
   "nakama-fox.webp",
@@ -296,7 +297,9 @@ const FILES = [
   "nakama-hamster.webp",
   "nakama-hedgehog.webp",
   "nakama-owl.webp",
+  "nakama-parakeet.webp",
   "nakama-pegasus.webp",
+  "nakama-penguin.webp",
   "nakama-pianomouse.webp",
   "nakama-seal.webp",
   "nakama-squirrel.webp",

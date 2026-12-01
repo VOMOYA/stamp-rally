@@ -390,6 +390,15 @@ progress::-moz-progress-bar { background: var(--purple); border-radius: 999px; }
   overflow-wrap: anywhere;
 }
 .challenge-card { padding: 15px; }
+.thanks-card {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--purple-wash);
+  color: var(--purple-deep);
+  overflow-wrap: anywhere;
+}
+.thanks-card p { margin: 3px 0 0; }
 .challenge-card h2 { margin: 2px 0 10px; font-size: 26px; font-weight: 900; line-height: 1.2; }
 .challenge-list {
   display: grid;
@@ -860,6 +869,9 @@ a.celebration-skip {
   color: var(--ink);
 }
 .sound-volumes .field input[type="range"] { min-height: 44px; }
+#thanks-form :is(input, button),
+#nakama-settings-form select[name="nakamaEvery"],
+.adult-dialog [data-graduation] { min-height: 44px; }
 .field input[type="number"] { width: 110px; }
 .field textarea { resize: vertical; }
 .field input[type="checkbox"] { width: 19px; height: 19px; accent-color: var(--purple); }

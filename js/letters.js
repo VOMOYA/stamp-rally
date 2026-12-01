@@ -59,7 +59,12 @@
     return { id: date, from, text, ...(challengeId ? { challengeId } : {}) };
   }
 
-  const api = { messages, make };
+  function graduation({ id, label, graduatedOn }) {
+    return { id: `graduation:${id}:${graduatedOn}`, date: graduatedOn, label,
+      emoji: "🎓", text: "もう シールが なくても できるね" };
+  }
+
+  const api = { messages, make, graduation };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StampLetters = api;
 })(globalThis);

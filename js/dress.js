@@ -31,14 +31,15 @@
   const ui = () => window.StampUI;
   const total = () => current.stamps.length;
   const seen = () => current.play.seen;
-  const owned = () => logic.ownedNakama(total(), seen());
+  const every = () => current.settings.nakamaEvery;
+  const owned = () => logic.ownedNakama(total(), seen(), every());
   const name = (id) => logic.displayName(id, current.play, current.settings);
   const wearOf = (id) => logic.equippedWear(id, total(), current.play);
   const nudgesOf = (id) => logic.equippedNudges(id, total(), current.play);
   const bondOf = (id) => logic.bondLevel(id, current.stamps, seen());
   const viewingBonds = new Set();
   const markedName = (id) => name(id) + (bondOf(id).kira ? " ★" : "");
-  const walking = (kind = "buddy") => logic.equippedLook(total(), current.play)[kind];
+  const walking = (kind = "buddy") => logic.equippedLook(total(), current.play, every())[kind];
   const walkKind = (friend) => friend.kind === "girl" ? "friend" : "buddy";
 
   function guide(outfit) {
@@ -153,7 +154,7 @@
   function seriesView(info, members) {
     const { element, button } = ui();
     const mine = owned();
-    const waiting = logic.waitingNakama(total(), seen());
+    const waiting = logic.waitingNakama(total(), seen(), every());
     const block = element("section", `zukan-series zukan-${info.id}`);
     const heading = element("h2", "", `${info.emoji} ${info.name}`);
     const cards = element("ul", "zukan-cards");
@@ -189,8 +190,8 @@
   function zukanList() {
     const list = ui().element("div", "zukan-list");
     for (const info of collection.series) {
-      const members = collection.nakama.filter((friend) => friend.series === info.id);
-      list.append(seriesView(info, members));
+      const members = logic.zukanMembers(info.id, seen());
+      if (members.length) list.append(seriesView(info, members));
     }
     return list;
   }
@@ -469,9 +470,9 @@
       element("p", "treasure-crowns", `👑 はやさの おうかん ${treasure.crowns.length}こ`));
     if (treasure.master) panel.append(element("p", "treasure-crowns", "🏅 ククマスター"));
     const letters = element("ul", "letter-list");
-    for (const letter of Object.values(current.play.letters).sort((a, b) => b.id.localeCompare(a.id))) {
+    for (const letter of logic.collectionLetters(current.play, current.challenges)) {
       const row = element("li");
-      const read = button("map-button", `✉ ${kidDate(letter.id)}　${name(letter.from)}`, () => {
+      const read = button("map-button", `${letter.emoji ?? "✉"} ${kidDate(letter.date)}　${letter.label ?? name(letter.from)}`, () => {
         openLetter(letter, read);
       });
       read.dataset.dressKey = "letter-" + letter.id;
@@ -491,8 +492,10 @@
   function letterContents(letter) {
     const { element } = ui();
     const page = element("div", "letter-paper");
-    page.append(friendFigure(letter.from, "color", "letter-sender"),
-      element("p", "", letter.text), element("strong", "", name(letter.from) + "より"));
+    if (letter.from) page.append(friendFigure(letter.from, "color", "letter-sender"));
+    else page.append(element("span", "delivery-emoji", letter.emoji));
+    page.append(element("p", "", letter.text),
+      element("strong", "", letter.from ? name(letter.from) + "より" : letter.label));
     return page;
   }
 
@@ -511,7 +514,7 @@
     dialog = popup;
     document.body.append(popup);
     popup.showModal();
-    audio?.speak?.(letter.from, "tap");
+    if (letter.from) audio.speak(letter.from, "tap");
     void store.markSeen(["letter:" + letter.id]).then(() => popup.open && ui().refresh()).catch(() => {});
   }
 
@@ -611,11 +614,17 @@
     }
     let line = "";
     if (item.kind === "letter") {
-      audio?.speak?.(item.letter.from, "tap");
+      if (item.letter.from) audio.speak(item.letter.from, "tap");
       box.replaceChildren(letterContents(item.letter));
       return;
     }
-    if (item.kind === "chest" || item.kind === "medal") {
+    if (item.kind === "special") {
+      art = friendFigure(item.nakama, "color", "delivery-figure is-arriving");
+      label = `${item.name}が あいに きたよ！`;
+      const tap = audio.select(item.nakama, "tap", item.hello);
+      audio.voice(tap);
+      line = tap.text === item.hello ? item.hello : `${item.hello}　${tap.text}`;
+    } else if (item.kind === "chest" || item.kind === "medal") {
       const accessory = logic.findAccessory(item.accessory);
       art = accessory ? accessoryArt(accessory) : element("span", "delivery-emoji", item.emoji);
       label = item.kind === "chest" ? `${item.name}が でてきたよ！`
@@ -661,7 +670,7 @@
 
   function chooseChest(box, item, popup, session, close) {
     const { element, button } = ui();
-    const options = logic.chestOptions(item.number, total(), current.play);
+    const options = logic.chestOptions(item.number, total(), current.play, every());
     if (!options.length) {
       box.replaceChildren(element("p", "", "たからばこを たしかめてね"));
       return;
@@ -733,8 +742,8 @@
           try {
             if (!await store.markSeen(item.seen ?? [item.id])) throw new Error("Delivery unavailable");
             if (session !== visit || !popup.open) return;
-            if (item.kind !== "letter") audio.playJingle(item.kind === "nakama" ? "friend" : "present",
-              () => celebrate.chime(item.kind === "nakama"));
+            const arrival = item.kind === "nakama" || item.kind === "special";
+            if (item.kind !== "letter") audio.playJingle(arrival ? "friend" : "present", () => celebrate.chime(arrival));
             openedBox(box, item, popup, session);
             (box.querySelector(".delivery-actions button") ?? close).focus();
             await ui().refresh();
@@ -776,8 +785,8 @@
     mount = el;
     current = state;
     const { element, button } = ui();
-    const available = logic.availableLook(total(), state.play);
-    const look = logic.equippedLook(total(), state.play);
+    const available = logic.availableLook(total(), state.play, every());
+    const look = logic.equippedLook(total(), state.play, every());
     const treasure = logic.kukuTreasures(state.play.kuku);
     const mine = owned();
     if (!mine.some((friend) => friend.id === focusId)) {
@@ -802,7 +811,7 @@
       tab.setAttribute("aria-pressed", String(selected === id));
       nav.append(tab);
     }
-    const deliveries = logic.newDeliveries(total(), state.play, state.stamps);
+    const deliveries = logic.newDeliveries(total(), state.play, state.stamps, every(), state.challenges);
     const firstChest = deliveries.find(({ kind }) => kind === "chest");
     const visible = deliveries.filter((item) => item.kind !== "chest" || item === firstChest);
     bar.append(nav);

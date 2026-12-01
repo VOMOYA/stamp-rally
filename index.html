@@ -125,6 +125,10 @@ img { max-width: 100%; }
             <button class="chip" id="test-chip" type="button" data-text="💯 100てん"></button>
             <a class="chip" id="play-chip" href="#play"></a>
           </div>
+          <div class="thanks-card" id="today-thanks" role="status" hidden>
+            <strong data-text="おうちの ひとから シールが とどいたよ"></strong>
+            <p id="today-thanks-note"></p>
+          </div>
           <ul class="challenge-list" id="challenge-list"></ul>
         </section>
       </div>
@@ -172,6 +176,10 @@ img { max-width: 100%; }
       <ul class="book-maps" id="book-maps"></ul>
       <h2 data-text="チャレンジべつの かず"></h2>
       <ul class="book-counts" id="book-counts"></ul>
+      <section id="book-graduations" aria-labelledby="book-graduations-title" hidden>
+        <h2 id="book-graduations-title" data-text="🎓 そつぎょうした こと"></h2>
+        <ul class="book-counts" id="book-graduation-counts"></ul>
+      </section>
     </section>
 
     <section class="paper extra-view" id="view-gift" aria-labelledby="gift-title" hidden>
@@ -299,6 +307,16 @@ img { max-width: 100%; }
 
     <section id="adult-stamps" aria-labelledby="adult-stamps-title" hidden>
       <h3 id="adult-stamps-title" data-text="シールの修正"></h3>
+      <form class="adult-form" id="thanks-form">
+        <h4 data-text="ありがとうシール"></h4>
+        <label class="field">
+          <span data-text="ひとこと"></span>
+          <input name="note" type="text" maxlength="20" required autocomplete="off" aria-describedby="thanks-help">
+        </label>
+        <p class="field-help" id="thanks-help" data-text="1日1こ。ひらがな・カタカナ・数字で20字まで。"></p>
+        <p class="field-help" id="thanks-sent" hidden data-text="今日のありがとうシールは贈りました。"></p>
+        <button class="adult-primary" type="submit" data-text="ありがとうシールを贈る"></button>
+      </form>
       <form class="adult-form" id="past-stamp-form">
         <h4 data-text="押し忘れたシールを追加"></h4>
         <div class="field-row">
@@ -354,6 +372,14 @@ img { max-width: 100%; }
     <section id="adult-nakama" aria-labelledby="adult-nakama-title" hidden>
       <h3 id="adult-nakama-title" data-text="なかま"></h3>
       <form class="adult-form" id="nakama-settings-form">
+        <label class="field">
+          <span data-text="なかまの間かく"></span>
+          <select name="nakamaEvery">
+            <option value="10" data-text="10こ"></option>
+            <option value="20" data-text="20こ"></option>
+            <option value="30" data-text="30こ"></option>
+          </select>
+        </label>
         <label class="field">
           <span data-text="着せかえ・おめかし・ひろばの1日の時間"></span>
           <select name="dressMinutes">

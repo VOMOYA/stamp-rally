@@ -178,7 +178,7 @@
   }
 
   function updateOutfit() {
-    const look = logic.equippedLook(state.stamps.length, state.play);
+    const look = logic.equippedLook(state.stamps.length, state.play, state.settings.nakamaEvery);
     const outfit = collection.outfitImage(round.image, look.outfit);
     round.outfitName.textContent = outfit.name;
   }
@@ -336,7 +336,21 @@
     title.tabIndex = -1;
     panel.append(title);
     if (result) {
-      panel.append(element("p", "character-speech", window.StampSound.speak("hero", "kukuClear", "クク、クリアだね！")));
+        const sound = window.StampSound;
+        const lines = [sound.select("hero", "kukuClear", "クク、クリアだね！")];
+        panel.append(element("p", "character-speech", lines[0].text));
+        for (const friend of result.specials ?? []) {
+          const tap = sound.select(friend.nakama, "tap");
+          if (tap.file) lines.push(tap);
+          panel.append(element("p", "character-speech", `${friend.emoji} ${friend.name}「${friend.hello}」`));
+          if (tap.text && tap.text !== friend.hello) panel.append(element("p", "character-speech", tap.text));
+        }
+        if (result.specials?.length) {
+          const visit = element("a", "map-button", "あいに いく");
+          visit.href = "#dress";
+          panel.append(visit);
+        }
+        sound.voice(...lines);
       const prize = treasureLine(result, stage);
       if (result.newGem) panel.append(jewel(stage.dan));
       if (prize) panel.append(element("p", "kuku-prize", prize));

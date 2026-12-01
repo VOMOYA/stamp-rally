@@ -13,6 +13,7 @@
   const weekdays = ["にち", "げつ", "か", "すい", "もく", "きん", "ど"];
   const byId = (id) => document.getElementById(id);
   const say = (id, text) => { byId(id).textContent = String(text); };
+  const every = () => state.settings.nakamaEvery;
 
   let state;
   let day;
@@ -66,7 +67,7 @@
   }
 
   function activeChallenges() {
-    return logic.challengesInOrder(state.challenges).filter(({ active }) => active);
+    return logic.challengesInOrder(state.challenges).filter(logic.activeChallenge);
   }
 
   function setProgress(meter, goal, total) {
@@ -100,14 +101,14 @@
     const left = activeChallenges().reduce((sum, challenge) =>
       sum + logic.remainingForDay(challenge, state.stamps, day), 0);
     let speaker = logic.givenName("guide", state.play, state.settings);
-    const { buddy, friend } = logic.equippedLook(total, state.play);
+    const { buddy, friend } = logic.equippedLook(total, state.play, every());
     const walking = friend !== "none" ? friend : buddy;
     const walker = walking !== "none" ? logic.displayName(walking, state.play, state.settings) : "";
     let line;
-    const deliveries = logic.newDeliveries(total, state.play);
+    const deliveries = logic.newDeliveries(total, state.play, state.stamps, every(), state.challenges);
     if (welcomeWaiting()) {
       line = "あたらしい なかまが あいに きたよ！";
-    } else if (logic.waitingNakama(total, state.play.seen).length) {
+    } else if (logic.waitingNakama(total, state.play.seen, every()).length) {
       speaker = walker || speaker;
       line = "あたらしい ともだちが まっているよ";
     } else if (deliveries.length) {
@@ -155,7 +156,7 @@
     world.classList.toggle("is-compact-stops", compact.matches);
     renderMapLook();
     renderGoal(start + capacity);
-    const nextFriend = logic.nextNakama(total, state.play.seen);
+    const nextFriend = logic.nextNakama(total, state.play.seen, every());
     byId("map-nakama").hidden = !nextFriend;
     say("map-nakama", nextFriend ? `🐾 あと ${nextFriend.remaining}こで あたらしい ともだち` : "");
     world.style.setProperty("--stop-size", `${compact.matches ? stopSize.compact : stopSize.desktop}px`);
@@ -179,9 +180,9 @@
         item.classList.add("is-next");
         item.title = "つぎは ここ";
       }
-      // たからばこの しるし：5こめの マスの中に、数字のかわりに 🎁（まだのとき）
-      const gift = logic.chestAt(number);
-      const chest = !stamp && gift && !state.play.seen.includes(`acc:${gift.accessory.id}`);
+      // まんなかの マスに、まだ あけていない たからばこの しるしを出す。
+      const gift = logic.chestAt(number, every());
+      const chest = !stamp && gift && !logic.chestOpened(gift.number, state.play);
       if (chest) item.classList.add("has-chest");
       const mark = element("span", "", stamp?.icon ?? (chest ? "🎁" : number));
       mark.setAttribute("aria-hidden", "true");
@@ -207,7 +208,7 @@
   }
 
   function renderMapLook() {
-    const look = logic.equippedLook(state.stamps.length, state.play);
+    const look = logic.equippedLook(state.stamps.length, state.play, every());
     const outfit = collection.outfitImage(byId("map-outfit"), look.outfit);
     byId("map-outfit").parentElement.setAttribute("aria-label", outfit.name);
     say("map-outfit-name", outfit.id === "base" ? "" : outfit.name);
@@ -238,7 +239,7 @@
   // ゴールで まつ なかま：まだなら かげ絵（絵がまだなら「？」）、もう出会っていたら色つきで立つ
   function renderGoal(goalNumber) {
     const host = byId("map-goal");
-    const friend = logic.goalNakama(goalNumber);
+    const friend = logic.goalNakama(goalNumber, every());
     host.hidden = !friend;
     if (!friend) {
       host.replaceChildren();
@@ -247,7 +248,7 @@
       return;
     }
     const total = state.stamps.length;
-    const met = logic.ownedNakama(total, state.play.seen).includes(friend);
+    const met = logic.ownedNakama(total, state.play.seen, every()).includes(friend);
     const mode = met ? "color" : friend.ready ? "shadow" : "unknown";
     figures.mount(host, friend.id, { mode, wear: met ? logic.equippedWear(friend.id, total, state.play) : {} });
     host.classList.toggle("is-met", met);
@@ -283,6 +284,10 @@
 
   function renderChallenges() {
     say("today-date", kidDate(day, true));
+    const gift = state.stamps.find(({ challengeId, date }) => challengeId === "thanks" && date === day);
+    byId("today-thanks").hidden = !gift;
+    const giftNote = gift && logic.validThanksNote(gift.note) ? gift.note : "";
+    if (byId("today-thanks-note").textContent !== giftNote) say("today-thanks-note", giftNote);
     const list = byId("challenge-list");
     const focused = document.activeElement?.closest("[data-challenge]");
     const challenges = activeChallenges();
@@ -378,10 +383,10 @@
     }
     const known = new Set(state.challenges.map(({ id }) => id));
     const medals = new Map(logic.medals(state.stamps, state.play.seen).map((medal) => [medal.id, medal]));
-    const entries = logic.challengesInOrder(state.challenges).map(({ id, label, icon }) =>
-      ({ id, label, icon, count: counts.get(id)?.count ?? 0 }));
+    const entries = logic.challengesInOrder(state.challenges).map(({ id, label, icon, graduatedOn }) =>
+      ({ id, label, icon, graduatedOn, count: counts.get(id)?.count ?? 0 }));
     for (const [id, info] of counts) { if (!known.has(id)) entries.push({ id, ...info }); }
-    const rows = entries.map(({ id, label, icon, count }) => {
+    const row = ({ id, label, icon, count }) => {
       const item = element("li");
       const symbol = element("span", "book-row-icon", icon);
       const dots = element("span", "book-dots", "●".repeat(Math.min(count, 8)));
@@ -395,8 +400,11 @@
         item.append(medal);
       }
       return item;
-    });
-    byId("book-counts").replaceChildren(...rows);
+    };
+    const graduated = entries.filter(({ graduatedOn }) => graduatedOn);
+    byId("book-counts").replaceChildren(...entries.filter(({ graduatedOn }) => !graduatedOn).map(row));
+    byId("book-graduations").hidden = !graduated.length;
+    byId("book-graduation-counts").replaceChildren(...graduated.map(row));
   }
 
   function renderGift() {
@@ -462,7 +470,8 @@
       unavailable: "この ページを とじると きろくが きえるよ",
       invalid: "まえの きろくが よめないよ。おうちの ひとに みせてね",
     }[state.issue] ?? "");
-    byId("dress-dot").hidden = !logic.newDeliveries(state.stamps.length, state.play, state.stamps).length && !welcomeWaiting();
+    byId("dress-dot").hidden = !logic.newDeliveries(state.stamps.length, state.play, state.stamps,
+      every(), state.challenges).length && !welcomeWaiting();
     if (route !== "dress") trackDress();
     const view = viewsByRoute.get(route);
     views[route].render(view.querySelector(".view-content") ?? view, state);
@@ -554,32 +563,34 @@
     const openedMap = position === start + map.stops.length;
     const reward = logic.nextReward(state.rewards, total);
     const reached = reward && !reward.remaining && totalBefore < reward.goal;
-    const deliveries = logic.stampDeliveries(state.stamps, stamp, state.play, totalBefore);
+    const deliveries = logic.stampDeliveries(state.stamps, stamp, state.play, totalBefore, every());
     const notices = byId("celebration-deliveries");
     notices.hidden = !deliveries.length;
     notices.replaceChildren(...deliveries.map((item) => {
       let label = item.name;
       if (item.kind === "nakama") label = `${logic.displayName(item.nakama, state.play, state.settings)}と ${logic.displayName(item.partner, state.play, state.settings)}が きたよ`;
+      if (item.kind === "special") label = `${item.name}「${item.hello}」`;
       if (item.kind === "chest") label = "たからばこを みつけたよ";
       if (item.kind === "medal") label = `${item.name}　${item.medal.step}かいの メダル`;
       if (item.kind === "bond") label = `${logic.displayName(item.nakama, state.play, state.settings)}と ${item.name}`;
       return element("li", "", `${item.kind === "chest" ? "🎁" : item.emoji ?? "✦"} ${label}`);
     }));
     const first = deliveries[0];
-    const arrived = logic.waitingNakama(total, state.play.seen)
-      .some((friend) => logic.nakamaArrival(friend) > totalBefore);
+    const arrived = logic.waitingNakama(total, state.play.seen, every())
+      .some((friend) => logic.nakamaArrival(friend, every()) > totalBefore);
     const dressLink = byId("celebration-dress");
     dressLink.hidden = !first;
-    say("celebration-dress", first?.kind === "nakama" ? "あいに いく" : first?.kind === "chest" ? "あけに いく" : "みに いく");
+    say("celebration-dress", ["nakama", "special"].includes(first?.kind) ? "あいに いく"
+      : first?.kind === "chest" ? "あけに いく" : "みに いく");
     say("celebration-close", first ? "あとで" : "マップを みる");
     byId("celebration-gift").hidden = !reached;
-    collection.outfitImage(byId("celebration-outfit"), logic.equippedLook(total, state.play).outfit);
+    collection.outfitImage(byId("celebration-outfit"), logic.equippedLook(total, state.play, every()).outfit);
     const line = first ? "あたらしい おとどけものだよ！"
       : arrived ? "あたらしい ともだちが まっているよ"
       : message ?? (reached ? `${reward.label}！ おうちの ひとに みせてね`
         : openedMap ? `つぎは ${logic.mapPage(page + 1).map.name}だよ！`
           : reward?.remaining ? `あと ${reward.remaining}こで ${reward.label}` : byId("guide-line").textContent);
-    const walker = logic.equippedLook(total, state.play).friend;
+    const walker = logic.equippedLook(total, state.play, every()).friend;
     const regular = activeChallenges();
     const allDone = regular.length && regular.some(({ id }) => id === stamp.challengeId)
       && regular.every((challenge) => !logic.remainingForDay(challenge, state.stamps, stamp.date));
@@ -589,6 +600,8 @@
         ? [sound.select(walker, "cheer", "シール、はれたね！")]
         : [sound.select("hero", "sticker", "シールを はったね！")];
     if (allDone) voiceLines.push(sound.select("hero", "allDone", "きょうは ぜんぶ できたね！"));
+    voiceLines.push(...deliveries.filter(({ kind }) => kind === "special")
+      .map(({ nakama }) => sound.select(nakama, "tap")).filter(({ file }) => file));
     sound.voice(...voiceLines);
     showVoice("celebration-voice", voiceLines.map(({ text }) => text).join(" "));
     cancelUndo();
@@ -681,6 +694,7 @@
   const challengeForm = byId("challenge-form");
   const rewardForm = byId("reward-form");
   const pastForm = byId("past-stamp-form");
+  const thanksForm = byId("thanks-form");
   const preferences = byId("preferences-form");
   const gamesForm = byId("games-settings");
   const backup = byId("backup-data");
@@ -752,6 +766,7 @@
     editChallenge();
     editReward();
     pastForm.reset();
+    thanksForm.reset();
     pastForm.elements.date.value = logic.dayString();
     backup.value = "";
     fillPreferences();
@@ -904,9 +919,19 @@
         return control;
       };
       const edit = button("map-button", "変更", () => editChallenge(challenge));
+      const graduated = Boolean(challenge.graduatedOn);
+      const graduation = button("map-button", graduated ? "そつぎょうを取り消す" : "🎓 そつぎょう", async () => {
+        if (await adultAction(() => store.setGraduated(challenge.id, !graduated),
+          graduated ? "そつぎょうを取り消しました。" : "そつぎょうにしました。")) {
+          [...byId("edit-challenges").children].find((item) => item.dataset.challengeId === challenge.id)
+            ?.querySelector("[data-graduation]")?.focus({ preventScroll: true });
+        }
+      });
+      graduation.dataset.graduation = "";
+      graduation.setAttribute("aria-label", `${challenge.label}：${graduation.textContent}`);
       const row = adultRow(`${challenge.icon} ${challenge.label}`,
-        `1日${challenge.perDay}回・${challenge.active ? "表示中" : "お休み"}`,
-        [edit, move(-1, "↑", "上へ移動"), move(1, "↓", "下へ移動")]);
+        graduated ? `そつぎょう：${challenge.graduatedOn}` : `1日${challenge.perDay}回・${challenge.active ? "表示中" : "お休み"}`,
+        [edit, graduation, move(-1, "↑", "上へ移動"), move(1, "↓", "下へ移動")]);
       row.dataset.challengeId = challenge.id;
       return row;
     }));
@@ -952,11 +977,16 @@
   }
 
   function renderAdultStamps() {
+    const sent = state.stamps.some(({ challengeId, date }) => challengeId === "thanks" && date === day);
+    byId("thanks-sent").hidden = !sent;
+    thanksForm.elements.note.disabled = sent;
+    thanksForm.querySelector("button").disabled = sent;
     const challenge = pastForm.elements.challenge;
     const selection = challenge.value;
     const entries = logic.challengesInOrder(state.challenges);
     challenge.replaceChildren(...entries.map((entry) => {
-      const option = element("option", "", `${entry.icon} ${entry.label}${entry.active ? "" : "（お休み）"}`);
+      const status = entry.graduatedOn ? "（そつぎょう）" : entry.active ? "" : "（お休み）";
+      const option = element("option", "", `${entry.icon} ${entry.label}${status}`);
       option.value = entry.id;
       return option;
     }));
@@ -979,7 +1009,7 @@
             await adultAction(() => store.deleteStamp(stamp.id, { deletePhoto }), "シールを1こ削除しました。");
           }
         });
-        const row = adultRow(`${stamp.icon} ${stamp.label}`, "", [remove]);
+        const row = adultRow(`${stamp.icon} ${stamp.label}`, stamp.challengeId === "thanks" ? stamp.note ?? "" : "", [remove]);
         row.dataset.stampId = stamp.id;
         return row;
       }));
@@ -995,7 +1025,7 @@
   const nakamaSettings = byId("nakama-settings-form");
 
   function nameTargets() {
-    const owned = logic.ownedNakama(state.stamps.length, state.play.seen);
+    const owned = logic.ownedNakama(state.stamps.length, state.play.seen, every());
     return [{ id: "guide", label: "魔法少女" }, ...owned.map((friend) => ({ id: friend.id, label: friend.species }))];
   }
 
@@ -1022,16 +1052,17 @@
       return row;
     }));
     const total = state.stamps.length;
-    const waiting = logic.waitingNakama(total, state.play.seen).filter(({ ready }) => !ready).map((friend) =>
-      adultRow(`${friend.emoji} ${friend.species}`, `${logic.nakamaArrival(friend)}こで届く予定・絵の準備待ち（${friend.image}）`, []));
+    const waiting = logic.waitingNakama(total, state.play.seen, every()).filter(({ ready }) => !ready).map((friend) =>
+      adultRow(`${friend.emoji} ${friend.species}`, `${logic.nakamaArrival(friend, every())}こで届く予定・絵の準備待ち（${friend.image}）`, []));
     if (!waiting.length) {
-      const next = logic.nextNakama(total, state.play.seen);
+      const next = logic.nextNakama(total, state.play.seen, every());
       waiting.push(element("li", "field-help", next && !next.ready
         ? `いまはありません。次に絵が必要なのは ${next.species}（${next.at}こ・${next.image}）です。`
         : "いまはありません。"));
     }
     byId("nakama-waiting").replaceChildren(...waiting);
     if (!nakamaSettings.contains(document.activeElement)) {
+      nakamaSettings.elements.nakamaEvery.value = every();
       nakamaSettings.elements.dressMinutes.value = state.settings.dressMinutes;
       nakamaSettings.elements.letters.checked = state.settings.letters;
     }
@@ -1161,12 +1192,22 @@
   challengeForm.addEventListener("submit", submitChallenge);
   rewardForm.addEventListener("submit", submitReward);
   pastForm.addEventListener("submit", submitPastStamp);
+  thanksForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (await adultAction(() => store.giveThanks(thanksForm.elements.note.value), "ありがとうシールを贈りました。",
+      "1日1こまでです。ひとことはひらがな・カタカナ・数字で20字までにしてください。")) {
+      thanksForm.reset();
+      byId("adult-message").tabIndex = -1;
+      byId("adult-message").focus({ preventScroll: true });
+    }
+  });
   preferences.addEventListener("submit", submitPreferences);
   gamesForm.addEventListener("submit", submitGamesSettings);
   nameForm.addEventListener("submit", submitName);
   nakamaSettings.addEventListener("submit", (event) => {
     event.preventDefault();
     void adultAction(() => store.saveSettings({
+      nakamaEvery: Number(nakamaSettings.elements.nakamaEvery.value),
       dressMinutes: Number(nakamaSettings.elements.dressMinutes.value),
       letters: nakamaSettings.elements.letters.checked,
     }), "なかまの設定を保存しました。");

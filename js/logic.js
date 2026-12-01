@@ -4,16 +4,19 @@
   const commonJs = typeof module === "object" && module.exports;
   const { maps, mascotImage } = commonJs ? require("./maps.js") : root.StampMaps;
   const collection = commonJs ? require("./collection.js") : root.StampCollection;
+  const letters = commonJs ? require("./letters.js") : root.StampLetters;
   const accessories = [...collection.accessories, ...collection.gemAccessories];
   const settingsDefaults = {
     pin: "", sound: true, guideName: "", catName: "",
     kukuPerDay: 2, test100: true, aiCheck: true, games: true, dressMinutes: 15, letters: true,
+    nakamaEvery: collection.nakamaEvery,
   };
   const proofTypes = ["none", "photo", "video"];
   const gameNames = ["hide", "cards", "catch", "wand", "rhythm"];
   const specialChallenges = {
     kuku: { id: "kuku", label: "クク チャレンジ", icon: "✖️" },
     test100: { id: "test100", label: "100てんの テスト", icon: "💯" },
+    thanks: { id: "thanks", label: "ありがとう シール", icon: "💌" },
   };
 
   function defaultMain() {
@@ -55,6 +58,10 @@
   const hasLabel = (value) => typeof value === "string" && value.trim().length > 0;
   const validGoal = (value) => Number.isInteger(value) && value >= 1 && value <= 999;
   const validPin = (value) => typeof value === "string" && /^\d{4}$/.test(value);
+  const activeChallenge = (challenge) => Boolean(challenge?.active && !challenge.graduatedOn);
+  const validThanksNote = (value) => typeof value === "string" && value.length <= 20
+    && /^[ぁ-ゖゝゞァ-ヺヽヾー0-9０-９ 　]+$/u.test(value)
+    && /[ぁ-ゖァ-ヺ0-9０-９]/u.test(value);
 
   function migrate(source) {
     requireValid(source && [undefined, 1, 2].includes(source.version));
@@ -68,6 +75,7 @@
       && typeof settings.sound === "boolean" && typeof settings.guideName === "string"
       && typeof settings.catName === "string" && [0, 1, 2, 3].includes(settings.kukuPerDay)
       && [0, 10, 15, 20].includes(settings.dressMinutes)
+      && collection.nakamaIntervals.includes(settings.nakamaEvery)
       && ["test100", "aiCheck", "games", "letters"].every((key) => typeof settings[key] === "boolean"));
 
     const challenges = savedChallenges.map((entry, index) => {
@@ -76,6 +84,7 @@
       const { id, label, icon, active } = entry;
       const proof = entry.proof ?? "none";
       requireValid(!Object.hasOwn(specialChallenges, id) && proofTypes.includes(proof));
+      requireValid(entry.graduatedOn == null || validDate(entry.graduatedOn));
       const order = legacy ? index : entry.order;
       const perDay = legacy ? 1 : entry.perDay;
       requireValid(Number.isSafeInteger(order) && order >= 0 && [1, 2, 3].includes(perDay));
@@ -174,6 +183,7 @@
 
   function specialChallenge(id, settings) {
     if (!Object.hasOwn(specialChallenges, id)) return null;
+    if (id === "thanks") return { ...specialChallenges.thanks, perDay: 1 };
     return { ...specialChallenges[id], perDay: id === "kuku" ? settings.kukuPerDay : 2 };
   }
 
@@ -429,6 +439,12 @@
   const girls = collection.nakama.filter(({ kind }) => kind === "girl");
   const pairFor = (girl) => [girl, findNakama(girl.partner)];
   const pairReady = (girl) => pairFor(girl).every(({ ready }) => ready);
+  const specialFriends = collection.nakama.filter(({ series }) => series === "special");
+
+  function zukanMembers(series, seen) {
+    return collection.nakama.filter((friend) => friend.series === series
+      && (series !== "special" || seen.includes(friend.id)));
+  }
 
   function nakamaArrival(friend, every = collection.nakamaEvery) {
     if (friend?.series === "start") return 0;
@@ -476,11 +492,13 @@
     return { boxes, obtained, opened, claims };
   }
 
-  function chestOptions(number, total, play) {
+  function chestOptions(number, total, play, every) {
     const { boxes, obtained, opened } = chestProgress(play);
-    if (boxes.find(({ number }) => !opened.has(number) && chestArrival(number) <= total)?.number !== number) return [];
+    if (boxes.find(({ number }) => !opened.has(number) && chestArrival(number, every) <= total)?.number !== number) return [];
     return boxes.map(({ accessory }) => accessory).filter(({ id }) => !obtained.has(id)).slice(0, 2);
   }
+
+  const chestOpened = (number, play) => chestProgress(play).opened.has(number);
 
   // 紹介済みの子は、古い記録から引き継いだあいぼうも含めて持ちつづける。
   function ownedNakama(total, seen = [], every) {
@@ -527,16 +545,16 @@
   }
 
   // 絵の中にいるこねこには、あたまの物を着けられる。
-  function canWear(id, slot, accessoryId, total, play) {
+  function canWear(id, slot, accessoryId, total, play, every) {
     const friend = findNakama(id);
     if (!friend || (friend.always && slot !== "head") || !wearSlots.includes(slot) || !friend.slots.includes(slot)) return false;
-    if (!owns(id, total, play?.seen ?? [])) return false;
+    if (!owns(id, total, play?.seen ?? [], every)) return false;
     if (accessoryId === null) return true;
     const item = findAccessory(accessoryId);
     return Boolean(item && item.slot === slot && ownedAccessories(total, play).some(({ id: owned }) => owned === item.id));
   }
 
-  const nameable = (id, total, play) => id === "guide" || owns(id, total, play?.seen ?? []);
+  const nameable = (id, total, play, every) => id === "guide" || owns(id, total, play?.seen ?? [], every);
 
   // 子どもが付けた名前（なければ おとなメニューの名前）。どちらもなければ ""
   function givenName(id, play, settings = {}) {
@@ -579,6 +597,19 @@
       ?? medalKeys.find(({ key }) => key === "other");
   }
 
+  function specialDeliveries(stamps, play) {
+    const candidates = specialFriends.filter(({ id, ready }) => ready && !play.seen.includes(id));
+    if (!candidates.length) return [];
+    const counts = new Map();
+    for (const { challengeId, icon = "" } of stamps ?? []) {
+      const { key } = medalKey(challengeId, icon);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return candidates.filter(({ special }) =>
+      (special.master && play.kuku.master) || (counts.get(special.key) ?? 0) >= special.count)
+      .map(({ id, name, emoji, hello }) => ({ id, kind: "special", nakama: id, name, emoji, hello }));
+  }
+
   function medals(stamps, seen = []) {
     const groups = new Map();
     for (const { challengeId: id, icon, label } of stamps) {
@@ -598,17 +629,23 @@
     });
   }
 
-  function matchingStyle(total, play) {
-    const { outfit, buddy, friend } = equippedLook(total, play);
+  function matchingStyle(total, play, every) {
+    const { outfit, buddy, friend } = equippedLook(total, play, every);
     const { set } = collection.outfits.find(({ id }) => id === outfit);
     const wearers = [friend, buddy, "kitten"].filter((id) => id !== "none" &&
       Object.values(equippedWear(id, total, play)).some((id) => findAccessory(id)?.set === set));
     return wearers.length ? { set, wearers } : null;
   }
 
-  function progressDeliveries(stamps, play) {
+  function collectionLetters(play, challenges = []) {
+    const ordinary = Object.values(play.letters ?? {}).map((letter) => ({ ...letter, date: letter.id }));
+    const graduation = challenges.filter(({ graduatedOn }) => graduatedOn).map((challenge) => letters.graduation(challenge));
+    return [...ordinary, ...graduation].sort((a, b) => compareId(b.date, a.date) || compareId(b.id, a.id));
+  }
+
+  function progressDeliveries(stamps, play, every) {
     const seen = play.seen;
-    const match = matchingStyle(stamps.length, play);
+    const match = matchingStyle(stamps.length, play, every);
     const owned = new Set(ownedAccessories(stamps.length, play).map(({ id }) => id));
     const gifts = [];
     const accessories = new Set();
@@ -622,7 +659,7 @@
       gifts.push({ id, kind: "medal", medal, name: medal.label, emoji: medalSymbol(medal.step), accessory: accessory?.id,
         seen: [...fresh, ...(accessory ? ["acc:" + accessory.id, "medal-item:" + accessory.id] : [])] });
     }
-    for (const { id } of ownedNakama(stamps.length, seen)) {
+    for (const { id } of ownedNakama(stamps.length, seen, every)) {
       const { level, name, kira } = bondLevel(id, stamps, seen);
       const marker = `bond:${id}:${level}`;
       if (level > 1 && !seen.includes(marker)) {
@@ -631,10 +668,6 @@
     }
     if (match && !seen.includes("match:" + match.set)) {
       gifts.push({ id: "match:" + match.set, kind: "match", name: "おそろい", emoji: "✨" });
-    }
-    for (const letter of Object.values(play.letters ?? {}).sort((a, b) => compareId(b.id, a.id))) {
-      const id = "letter:" + letter.id;
-      if (!seen.includes(id)) gifts.push({ id, kind: "letter", letter, name: "おてがみ", emoji: "✉️" });
     }
     return gifts;
   }
@@ -647,39 +680,44 @@
       .map(({ key }) => medalAccessory(key)?.id).filter(Boolean));
   }
 
-  function newDeliveries(total, play, stamps) {
+  function newDeliveries(total, play, stamps, every, challenges) {
     const seen = play.seen;
     const { gems, effects } = kukuTreasures(play.kuku);
-    const friends = girls.filter((girl) => total >= nakamaArrival(girl) && pairReady(girl)
+    const friends = girls.filter((girl) => total >= nakamaArrival(girl, every) && pairReady(girl)
         && pairFor(girl).some(({ id }) => !seen.includes(id)))
       .map((girl) => ({ id: girl.id, kind: "nakama", nakama: girl.id, partner: girl.partner,
         name: girl.name, emoji: girl.emoji, seen: [girl.id, girl.partner] }));
     const { boxes: catalog, obtained, opened } = chestProgress(play);
-    const boxes = catalog.filter(({ at, number }) => total >= at && !opened.has(number) && obtained.size < catalog.length)
+    const boxes = catalog.filter(({ number }) => total >= chestArrival(number, every)
+      && !opened.has(number) && obtained.size < catalog.length)
       .map(({ number, accessory }) => ({
         id: `chest:${number}`, kind: "chest", number, accessory: accessory.id, name: accessory.name, emoji: accessory.emoji,
         seen: [`chest:${number}`, ...(!obtained.has(accessory.id) ? [`acc:${accessory.id}`] : [])],
       }));
     return [
+      ...specialDeliveries(stamps, play),
       ...friends,
       ...boxes,
       ...unlockedItems(total, seen),
-      ...(stamps ? progressDeliveries(stamps, play) : []),
+      ...(stamps ? progressDeliveries(stamps, play, every) : []),
+      ...(stamps || challenges ? collectionLetters(play, challenges).map((letter) =>
+        ({ id: "letter:" + letter.id, kind: "letter", letter, name: "おてがみ", emoji: letter.emoji ?? "✉️" })) : []),
       ...gems.map(({ dan }) => ({ id: `gem:${dan}`, name: `${dan}の だんの ほうせき`, kind: "gem", emoji: "💎" })),
       ...effects.map((item) => ({ ...item, id: `effect:${item.id}`, effect: item.id, kind: "effect" })),
     ].filter(({ id, kind }) => kind === "nakama" || kind === "chest" || !seen.includes(id));
   }
 
-  function stampDeliveries(stamps, stamp, play, previousTotal = stamps.length - 1) {
+  function stampDeliveries(stamps, stamp, play, previousTotal = stamps.length - 1, every) {
     const before = stamps.filter(({ id }) => id !== stamp.id);
-    const previous = new Set(newDeliveries(previousTotal, play, before).map(({ id }) => id));
-    return newDeliveries(stamps.length, play, stamps)
+    const beforePlay = stamp.kukuStage === "master" ? { ...play, kuku: { ...play.kuku, master: false } } : play;
+    const previous = new Set(newDeliveries(previousTotal, beforePlay, before, every).map(({ id }) => id));
+    return newDeliveries(stamps.length, play, stamps, every)
       .filter((item) => item.kind === "letter" ? item.letter.stampAt === stamp.at : !previous.has(item.id));
   }
 
   // markSeen が受けつける id（届きものの中身と、はじめの案内）
-  function seenCandidates(total, play, stamps) {
-    const ids = new Set(newDeliveries(total, play, stamps).flatMap((item) => item.seen ?? [item.id]));
+  function seenCandidates(total, play, stamps, every, challenges) {
+    const ids = new Set(newDeliveries(total, play, stamps, every, challenges).flatMap((item) => item.seen ?? [item.id]));
     if (!play.seen.includes("welcome:2")) ids.add("welcome:2");
     return ids;
   }
@@ -697,8 +735,8 @@
     return { gems, crowns, effects, master: kuku.master };
   }
 
-  function availableLook(total, play) {
-    const owned = ownedNakama(total, play.seen);
+  function availableLook(total, play, every) {
+    const owned = ownedNakama(total, play.seen, every);
     return {
       outfit: ["base", ...unlockedItems(total, play.seen).map(({ id }) => id)],
       // いっしょに あるける：持っている どうぶつ全部（こねこは いつも いっしょなので選ばない）
@@ -708,8 +746,8 @@
     };
   }
 
-  function equippedLook(total, play) {
-    return Object.fromEntries(Object.entries(availableLook(total, play)).map(([key, values]) =>
+  function equippedLook(total, play, every) {
+    return Object.fromEntries(Object.entries(availableLook(total, play, every)).map(([key, values]) =>
       [key, values.includes(play.look[key]) ? play.look[key] : values[0]]));
   }
 
@@ -717,8 +755,8 @@
     return maps.slice(0, Math.min(maps.length, pageForStamp(total + 1) + 1));
   }
 
-  function plazaScene(total, play) {
-    const ids = ["guide", ...ownedNakama(total, play.seen).map(({ id }) => id)];
+  function plazaScene(total, play, every) {
+    const ids = ["guide", ...ownedNakama(total, play.seen, every).map(({ id }) => id)];
     const saved = new Map(readPlazaItems(play.plaza?.items).map((item) => [item.id, item]));
     const columns = Math.min(6, Math.ceil(Math.sqrt(ids.length * 1.6)));
     const rows = Math.ceil(ids.length / columns);
@@ -851,14 +889,15 @@
 
   const api = {
     defaultMain, dayString, validDate, validGoal, validPin, migrate, mergeStamps, splitData,
-    challengesInOrder, remainingForDay, makeStamp, rewardsInOrder, nextReward,
+    challengesInOrder, activeChallenge, remainingForDay, makeStamp, rewardsInOrder, nextReward, validThanksNote,
     mapPage, pageForStamp, bookMaps, rectangleClearance, mascotClearance, createPinGate,
     specialChallenge, proofTypes, defaultPlay, mergePlay, pendingKey, unlockedItems, newDeliveries,
     kukuTreasures, availableLook, equippedLook, gameNames, gameTurns, stampsOnDay,
     validName, wearSlots, findNakama, findAccessory, nakamaArrival, chestArrival, chests, chestAt, goalNakama,
     ownedNakama, waitingNakama, nextNakama, ownedAccessories, equippedWear, canWear, nameable, givenName, displayName,
     seenCandidates, welcomeNakama, frameAspect, buddyClearance, friendClearance, goalRectangle, goalClearance,
-    chestOptions, bondLevel, medals, medalSymbol, polishedAccessories, matchingStyle, equippedNudges, validNudge, stampDeliveries,
+    chestOptions, chestOpened, bondLevel, medals, medalSymbol, polishedAccessories, matchingStyle, equippedNudges,
+    validNudge, stampDeliveries, specialDeliveries, collectionLetters, zukanMembers,
     plazaScene, plazaBackgrounds, plazaSizes, readPlazaItems, plazaPoint, photoLimit, dressStatus,
   };
   if (commonJs) module.exports = api;

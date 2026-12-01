@@ -77,9 +77,9 @@
   }
 
   // シールに「そのとき いっしょに あるいていた なかま」を書く（いなければ付けない）
-  function withWalkers(stamp, play, stamps) {
+  function withWalkers(stamp, play, stamps, every) {
     if (!stamp || !play) return stamp;
-    const look = logic.equippedLook(stamps.length, play);
+    const look = logic.equippedLook(stamps.length, play, every);
     for (const kind of ["buddy", "friend"]) if (look[kind] !== "none") stamp[kind] = look[kind];
     return stamp;
   }
@@ -88,12 +88,12 @@
     const date = logic.dayString(now);
     if (!stamp || !main.settings.letters || play.letters[date] || !root.StampLetters) return play;
     const from = [stamp.friend, stamp.buddy, "kitten"].find((id) =>
-      logic.ownedNakama(stamps.length, play.seen).some((friend) => friend.id === id));
+      logic.ownedNakama(stamps.length, play.seen, main.settings.nakamaEvery).some((friend) => friend.id === id));
     const previousDates = stamps.filter(({ id }) => id !== stamp.id);
     const close = [stamp.friend, stamp.buddy, "kitten"].filter(Boolean).find((id) =>
       logic.bondLevel(id, stamps, play.seen).kira && !logic.bondLevel(id, previousDates, play.seen).kira);
     const count = stamps.filter(({ challengeId }) => challengeId === stamp.challengeId).length;
-    const active = main.challenges.filter(({ active }) => active);
+    const active = main.challenges.filter(logic.activeChallenge);
     const all = active.some(({ id }) => id === stamp.challengeId) && stamp.date === date
       && active.every((challenge) => !logic.remainingForDay(challenge, stamps, date));
     let details;
@@ -107,11 +107,12 @@
 
   function addStamp(id, date, allowInactive, now = new Date(), byChild = false) {
     return mutate(async (source, { main, stamps, play }) => {
-      const challenge = main.challenges.find((entry) => entry.id === id && (entry.active || allowInactive));
+      const challenge = main.challenges.find((entry) => entry.id === id && (logic.activeChallenge(entry) || allowInactive));
       if (!challenge || (!allowInactive && challenge.proof !== "none")) return null;
+      if (challenge.graduatedOn && date > challenge.graduatedOn) return null;
       const stamp = logic.makeStamp(challenge, stamps, date, now);
       if (stamp) {
-        if (byChild) withWalkers(stamp, play, stamps);
+        if (byChild) withWalkers(stamp, play, stamps, main.settings.nakamaEvery);
         await source.putStamp(stamp);
         const placed = [...stamps, stamp];
         const next = byChild ? withLetter(main, play, placed, stamp, now) : play;
@@ -128,6 +129,19 @@
   async function addPastStamp(id, date, now = new Date()) {
     if (date > logic.dayString(now)) return null;
     return addStamp(id, date, true, now);
+  }
+
+  function giveThanks(value, now = new Date()) {
+    const note = typeof value === "string" ? value.normalize("NFC").trim() : "";
+    if (!logic.validThanksNote(note)) return Promise.resolve(null);
+    return mutate(async (source, { main, stamps }) => {
+      const challenge = logic.specialChallenge("thanks", main.settings);
+      const stamp = logic.makeStamp(challenge, stamps, logic.dayString(now), now);
+      if (!stamp) return null;
+      const gift = { ...stamp, note };
+      await source.putStamp(gift);
+      return gift;
+    });
   }
 
   async function deleteStamp(id, { deletePhoto = false } = {}) {
@@ -187,6 +201,15 @@
     });
   }
 
+  function setGraduated(id, graduated, now = new Date()) {
+    return updateMain((main) => {
+      if (!main.challenges.some((challenge) => challenge.id === id)) return null;
+      return { ...main, challenges: main.challenges.map((challenge) => challenge.id === id
+        ? { ...challenge, graduatedOn: graduated ? challenge.graduatedOn ?? logic.dayString(now) : null }
+        : challenge) };
+    });
+  }
+
   async function saveReward({ id, label, goal }) {
     const name = label.trim();
     if (!name || name.length > 60 || !logic.validGoal(goal)) return false;
@@ -230,31 +253,33 @@
     return new Date(Math.max(+now, (Date.parse(previous) || 0) + 1)).toISOString();
   }
 
-  function rememberMatch(stamps, play) {
-    const match = logic.matchingStyle(stamps.length, play);
+  function rememberMatch(stamps, play, every) {
+    const match = logic.matchingStyle(stamps.length, play, every);
     const id = match && "match:" + match.set;
     return id && !play.seen.includes(id) ? { ...play, seen: [...play.seen, id] } : play;
   }
 
   function setLook(changes) {
     return mutate(async (source, { main, play, stamps }) => {
-      const available = logic.availableLook(stamps.length, play);
+      const every = main.settings.nakamaEvery;
+      const available = logic.availableLook(stamps.length, play, every);
       const entries = Object.entries(changes);
       if (!entries.length || !entries.every(([key, value]) => Object.hasOwn(available, key) && available[key].includes(value))) return false;
       if (entries.some(([key]) => key === "outfit" || key === "effect")
         && logic.dressStatus(main.settings.dressMinutes, play.dress).resting) return false;
       const look = { ...play.look, ...changes };
-      await writePlay(source, rememberMatch(stamps, { ...play, look, lookAt: nextRevision(play.lookAt) }), stamps);
+      await writePlay(source, rememberMatch(stamps, { ...play, look, lookAt: nextRevision(play.lookAt) }, every), stamps);
       return true;
     });
   }
 
   function markSeen(ids) {
-    return mutate(async (source, { play, stamps }) => {
-      const delivered = logic.seenCandidates(stamps.length, play, stamps);
+    return mutate(async (source, { main, play, stamps }) => {
+      const every = main.settings.nakamaEvery;
+      const delivered = logic.seenCandidates(stamps.length, play, stamps, every, main.challenges);
       const requested = new Set(ids);
       // ペアの紹介は同じ保存で確定する。
-      for (const delivery of logic.newDeliveries(stamps.length, play, stamps)) {
+      for (const delivery of logic.newDeliveries(stamps.length, play, stamps, every)) {
         if (["nakama", "medal"].includes(delivery.kind) && delivery.seen.some((id) => requested.has(id))) {
           for (const id of delivery.seen) requested.add(id);
         }
@@ -269,8 +294,8 @@
   function setName(id, value, now = new Date()) {
     const name = typeof value === "string" ? value.normalize("NFC").trim() : null;
     if (name === null || (name !== "" && !logic.validName(name))) return Promise.resolve(false);
-    return mutate(async (source, { play, stamps }) => {
-      if (!logic.nameable(id, stamps.length, play)) return false;
+    return mutate(async (source, { main, play, stamps }) => {
+      if (!logic.nameable(id, stamps.length, play, main.settings.nakamaEvery)) return false;
       const previous = play.names[id];
       if ((previous?.v ?? "") === name) return true;
       const names = { ...play.names, [id]: { v: name, at: nextRevision(previous?.at, now) } };
@@ -282,19 +307,20 @@
   // おめかし：持っている なかま・持っている物・場所が合うときだけ（null で外す）
   function setWear(id, slot, accessoryId, now = new Date()) {
     return mutate(async (source, { main, play, stamps }) => {
+      const every = main.settings.nakamaEvery;
       if (logic.dressStatus(main.settings.dressMinutes, play.dress, logic.dayString(now)).resting
-        || !logic.canWear(id, slot, accessoryId, stamps.length, play)) return false;
+        || !logic.canWear(id, slot, accessoryId, stamps.length, play, every)) return false;
       const current = play.wear[id];
       if (current && (current[slot] ?? null) === accessoryId) return true;
       const entry = { head: null, back: null, hand: null, ...current, [slot]: accessoryId, at: nextRevision(current?.at, now) };
-      await writePlay(source, rememberMatch(stamps, { ...play, wear: { ...play.wear, [id]: entry } }), stamps);
+      await writePlay(source, rememberMatch(stamps, { ...play, wear: { ...play.wear, [id]: entry } }, every), stamps);
       return true;
     });
   }
 
   function pickChest(number, id, now = new Date()) {
-    return mutate(async (source, { play, stamps }) => {
-      if (!logic.chestOptions(number, stamps.length, play).some((item) => item.id === id)) return false;
+    return mutate(async (source, { main, play, stamps }) => {
+      if (!logic.chestOptions(number, stamps.length, play, main.settings.nakamaEvery).some((item) => item.id === id)) return false;
       const next = await writePlay(source, { ...play, picks: { ...play.picks, [number]: id },
         pickAt: { ...play.pickAt, [number]: nextRevision(play.pickAt[number], now) } }, stamps);
       return next.picks[number] === id && logic.ownedAccessories(stamps.length, next).some((item) => item.id === id);
@@ -305,7 +331,7 @@
     return mutate(async (source, { main, play, stamps }) => {
       const item = logic.equippedWear(id, stamps.length, play)[slot];
       if (logic.dressStatus(main.settings.dressMinutes, play.dress, logic.dayString(now)).resting
-        || !item || !logic.canWear(id, slot, item, stamps.length, play) || !logic.validNudge(adjustment)) return false;
+        || !item || !logic.canWear(id, slot, item, stamps.length, play, main.settings.nakamaEvery) || !logic.validNudge(adjustment)) return false;
       const { dx, dy, s } = adjustment;
       const current = play.wear[id];
       const entry = { ...current, at: nextRevision(current.at, now),
@@ -320,7 +346,7 @@
       const total = stamps.length;
       if (logic.dressStatus(main.settings.dressMinutes, play.dress, logic.dayString(now)).resting
         || !logic.plazaBackgrounds(total).some(({ id }) => id === scene?.bg)) return false;
-      const allowed = new Set(logic.plazaScene(total, play).items.map(({ id }) => id));
+      const allowed = new Set(logic.plazaScene(total, play, main.settings.nakamaEvery).items.map(({ id }) => id));
       const previous = new Map((play.plaza?.items ?? []).map((item) => [item.id, item]));
       const items = logic.readPlazaItems(scene.items).filter(({ id }) => allowed.has(id))
         .map(({ id, x, y, s }) => ({ ...previous.get(id), id, x, y, s }));
@@ -335,8 +361,8 @@
       if (play.photos.length >= logic.photoLimit
         || logic.dressStatus(main.settings.dressMinutes, play.dress, logic.dayString(now)).resting) return false;
       const total = stamps.length;
-      const { bg, items } = logic.plazaScene(total, play);
-      const outfit = logic.equippedLook(total, play).outfit;
+      const { bg, items } = logic.plazaScene(total, play, main.settings.nakamaEvery);
+      const outfit = logic.equippedLook(total, play, main.settings.nakamaEvery).outfit;
       // 撮影時刻が同じ端末どうしでも、別々の写真として残す。
       const suffix = Array.from(newId(), (char) => String(char.charCodeAt(0)).padStart(3, "0")).join("");
       const at = now.toISOString().replace("Z", suffix + "Z");
@@ -406,14 +432,20 @@
       if (stamp) {
         stamp.kukuStage = stage;
         if (kuku.resetAt) stamp.kukuRun = kuku.resetAt;
-        withWalkers(stamp, play, stamps);
+        withWalkers(stamp, play, stamps, main.settings.nakamaEvery);
         await source.putStamp(stamp);
       }
       if (review && (stamp || alreadyAwarded)) kuku.review = date;
       const placed = stamp ? [...stamps, stamp] : stamps;
-      await writePlay(source, withLetter(main, { ...play, kuku }, placed, stamp, now), placed);
+      const next = await writePlay(source, withLetter(main, { ...play, kuku }, placed, stamp, now), placed);
+      const specials = [];
+      if (!stamp && kuku.master && !previous.master) {
+        const before = new Set(logic.specialDeliveries(stamps, play).map(({ id }) => id));
+        specials.push(...logic.specialDeliveries(placed, next).filter(({ id }) => !before.has(id)));
+      }
       return {
         stamp,
+        specials,
         newGem: !review && mode === "random" && firstClear,
         newCrown: !review && mode === "random" && (previous.best[dan - 1] ?? Infinity) > 45
           && (kuku.best[dan - 1] ?? Infinity) <= 45,
@@ -477,14 +509,15 @@
       const challenge = proofChallenge(main, challengeId);
       const isTest = challengeId === "test100";
       const allowed = isTest ? main.settings.test100 && type === "photo"
-        : challenge?.active && challenge.proof === type && ["photo", "video"].includes(type);
+        : logic.activeChallenge(challenge) && challenge.proof === type && ["photo", "video"].includes(type);
       const result = (status, stamp = null) => ({ status, stamp });
       if (!allowed || (type === "video" && seconds !== null && (!Number.isFinite(seconds) || seconds < 20))) {
         return result("limit");
       }
       if (signature && play.sent.includes(signature)) return result("duplicate");
       // 親の承認を待つ分も、送ったときに いっしょに いた なかまを書いておく（承認でそのまま シールになる）
-      const stamp = withWalkers(logic.makeStamp(challenge, [...stamps, ...play.pending], date, now), play, stamps);
+      const stamp = withWalkers(logic.makeStamp(challenge, [...stamps, ...play.pending], date, now),
+        play, stamps, main.settings.nakamaEvery);
       const reviewed = isTest && main.settings.aiCheck && verdict?.test === true && verdict.score === 100 && verdict.sure === true;
       const immediate = !isTest || reviewed;
       if (!stamp || (!immediate && play.pending.length >= 6)) return result("limit");
@@ -608,7 +641,8 @@
       };
       const importedMain = {
         ...main, ...incoming.main,
-        settings: parsed.version === 2 ? { ...main.settings, ...incoming.main.settings } : main.settings,
+        settings: parsed.version === 2 ? { ...main.settings, ...incoming.main.settings,
+          nakamaEvery: parsed.settings.nakamaEvery ?? main.settings.nakamaEvery } : main.settings,
         challenges: preserveFields(main.challenges, incoming.main.challenges),
         rewards: preserveFields(main.rewards, incoming.main.rewards),
       };
@@ -652,7 +686,7 @@
   }
 
   root.StampStore = Object.freeze({
-    load, complete, addPastStamp, deleteStamp, saveChallenge, moveChallenge,
+    load, complete, addPastStamp, giveThanks, deleteStamp, saveChallenge, moveChallenge, setGraduated,
     saveReward, giveReward, deleteReward, saveSettings, exportData, importData, subscribe,
     setLook, markSeen, setName, setWear, pickChest, nudgeWear, savePlaza, takePhoto, deletePhoto, addDressTime,
     kukuClear, startGame, gameResult, adjustGames, resetKuku,

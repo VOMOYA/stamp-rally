@@ -65,8 +65,11 @@
     let jingle;
     let queued = [];
     let currentTrack;
+    let pendingTrack;
+    let musicContext;
     let rhythm;
     const fading = new Set();
+    const buffers = new Map();
     const lastLines = new Map();
 
     const visible = () => !suspended && !doc?.hidden;
@@ -94,7 +97,7 @@
     }
 
     function trackVolume(track) {
-      track.audio.volume = bgmVolume() * track.level * (track.item.gain ?? 1);
+      track.volume(bgmVolume() * track.level * (track.item.gain ?? 1));
     }
 
     function mix() {
@@ -109,7 +112,7 @@
 
     function releaseTrack(track) {
       if (track.frame != null) env.cancelAnimationFrame(track.frame);
-      track.audio.pause();
+      track.stop();
       fading.delete(track);
       if (currentTrack === track) currentTrack = null;
     }
@@ -131,28 +134,112 @@
       track.frame = env.requestAnimationFrame(tick);
     }
 
+    function fadeOutCurrent() {
+      if (!currentTrack) return;
+      fading.add(currentTrack);
+      fade(currentTrack, 0);
+      currentTrack = null;
+    }
+
+    function startTrack(item, output) {
+      fadeOutCurrent();
+      const track = { ...output, item, level: 0, frame: null };
+      currentTrack = track;
+      trackVolume(track);
+      fade(track, 1);
+      return track;
+    }
+
+    function startMedia(item) {
+      const audio = player(item, true);
+      if (!audio) { fadeOutCurrent(); return; }
+      const track = startTrack(item, {
+        volume: (level) => { audio.volume = level; },
+        stop: () => audio.pause(),
+      });
+      const failed = () => releaseTrack(track);
+      audio.addEventListener("error", failed, { once: true });
+      play(audio, failed);
+    }
+
+    function bufferFor(context, file) {
+      let request = buffers.get(file);
+      if (request) buffers.delete(file);
+      else {
+        request = (async () => {
+          const response = await env.fetch(file);
+          if (!response.ok) throw new Error("BGM unavailable");
+          return context.decodeAudioData(await response.arrayBuffer());
+        })();
+        void request.catch(() => { if (buffers.get(file) === request) buffers.delete(file); });
+      }
+      buffers.set(file, request);
+      // 曲を切り替えたときに使い回す分だけ残す。
+      if (buffers.size > 2) buffers.delete(buffers.keys().next().value);
+      return request;
+    }
+
+    async function startBuffer(request, AudioContext) {
+      const { item } = request;
+      let source;
+      let gain;
+      try {
+        if (!musicContext || musicContext.state === "closed") {
+          musicContext = new AudioContext();
+          buffers.clear();
+        }
+        const context = musicContext;
+        const resumed = context.state === "running" ? Promise.resolve() : context.resume();
+        const [buffer] = await Promise.all([bufferFor(context, item.file), resumed]);
+        if (pendingTrack !== request) return;
+        source = context.createBufferSource();
+        gain = context.createGain();
+        gain.gain.value = 0;
+        source.buffer = buffer;
+        source.loop = true;
+        source.loopEnd = item.seconds;
+        source.connect(gain);
+        gain.connect(context.destination);
+        source.start();
+        pendingTrack = null;
+        startTrack(item, {
+          volume: (level) => { gain.gain.value = level; },
+          stop: () => {
+            source.stop();
+            source.disconnect();
+            gain.disconnect();
+          },
+        });
+      } catch {
+        source?.disconnect();
+        gain?.disconnect();
+        if (pendingTrack === request) {
+          pendingTrack = null;
+          startMedia(item);
+        }
+      }
+    }
+
     function updateMusic() {
       if (!unlocked || !visible() || !settings.music) {
+        pendingTrack = null;
         for (const track of fading) releaseTrack(track);
         if (currentTrack) releaseTrack(currentTrack);
         return;
       }
       const item = data()?.bgm?.[sceneMusic[scene] ?? scene];
+      if (pendingTrack && pendingTrack.item === item) return;
+      pendingTrack = null;
       if (currentTrack && currentTrack.item === item) return;
-      if (currentTrack) {
-        fading.add(currentTrack);
-        fade(currentTrack, 0);
-        currentTrack = null;
+      if (!clip(item)) { fadeOutCurrent(); return; }
+      const AudioContext = env.AudioContext ?? env.webkitAudioContext;
+      if (typeof AudioContext === "function" && typeof env.fetch === "function"
+        && Number.isFinite(item.seconds) && item.seconds > 0) {
+        pendingTrack = { item };
+        void startBuffer(pendingTrack, AudioContext);
+      } else {
+        startMedia(item);
       }
-      const audio = player(item, true);
-      if (!audio) return;
-      const track = { audio, item, level: 0, frame: null };
-      currentTrack = track;
-      trackVolume(track);
-      const failed = () => releaseTrack(track);
-      audio.addEventListener("error", failed, { once: true });
-      fade(track, 1);
-      play(audio, failed);
     }
 
     function select(id, event, fallback = "") {
@@ -265,7 +352,11 @@
     }
 
     function unlock() {
-      if (unlocked || !visible()) return;
+      if (!visible()) return;
+      if (unlocked) {
+        if (!currentTrack && !pendingTrack) updateMusic();
+        return;
+      }
       unlocked = true;
       updateMusic();
       const lines = queued;
