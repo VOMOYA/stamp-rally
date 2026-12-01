@@ -76,18 +76,27 @@
     return next;
   }
 
-  function addStamp(id, date, allowInactive, now = new Date()) {
-    return mutate(async (source, { main, stamps }) => {
+  // シールに「そのとき いっしょに あるいていた なかま」を書く（いなければ付けない）
+  function withBuddy(stamp, play, stamps) {
+    if (!stamp || !play) return stamp;
+    const { buddy } = logic.equippedLook(stamps.length, play);
+    if (buddy !== "none") stamp.buddy = buddy;
+    return stamp;
+  }
+
+  function addStamp(id, date, allowInactive, now = new Date(), byChild = false) {
+    return mutate(async (source, { main, stamps, play }) => {
       const challenge = main.challenges.find((entry) => entry.id === id && (entry.active || allowInactive));
       if (!challenge || (!allowInactive && challenge.proof !== "none")) return null;
       const stamp = logic.makeStamp(challenge, stamps, date, now);
+      if (stamp && byChild) withBuddy(stamp, play, stamps);
       if (stamp) await source.putStamp(stamp);
       return stamp;
     });
   }
 
   async function complete(id, now = new Date()) {
-    return addStamp(id, logic.dayString(now), false, now);
+    return addStamp(id, logic.dayString(now), false, now, true);
   }
 
   async function addPastStamp(id, date, now = new Date()) {
@@ -202,10 +211,36 @@
 
   function markSeen(ids) {
     return mutate(async (source, { play, stamps }) => {
-      const delivered = logic.newDeliveries(stamps.length, play).map(({ id }) => id);
-      const seen = [...play.seen, ...ids.filter((id) => delivered.includes(id))];
+      const delivered = logic.seenCandidates(stamps.length, play);
+      const seen = [...play.seen, ...[...new Set(ids)].filter((id) => delivered.has(id) && !play.seen.includes(id))];
       if (seen.length !== play.seen.length) await writePlay(source, { ...play, seen }, stamps);
       return seen.length !== play.seen.length || ids.every((id) => play.seen.includes(id));
+    });
+  }
+
+  // なまえ：ひらがな・カタカナ・「ー」で1〜8文字。空なら名前を外す
+  function setName(id, value, now = new Date()) {
+    const name = typeof value === "string" ? value.normalize("NFC").trim() : null;
+    if (name === null || (name !== "" && !logic.validName(name))) return Promise.resolve(false);
+    return mutate(async (source, { play, stamps }) => {
+      if (!logic.nameable(id, stamps.length, play)) return false;
+      const previous = play.names[id];
+      if ((previous?.v ?? "") === name) return true;
+      const names = { ...play.names, [id]: { v: name, at: nextRevision(previous?.at, now) } };
+      await writePlay(source, { ...play, names }, stamps);
+      return true;
+    });
+  }
+
+  // おめかし：持っている なかま・持っている物・場所が合うときだけ（null で外す）
+  function setWear(id, slot, accessoryId, now = new Date()) {
+    return mutate(async (source, { play, stamps }) => {
+      if (!logic.canWear(id, slot, accessoryId, stamps.length, play)) return false;
+      const current = play.wear[id];
+      if (current && (current[slot] ?? null) === accessoryId) return true;
+      const entry = { head: null, back: null, hand: null, ...current, [slot]: accessoryId, at: nextRevision(current?.at, now) };
+      await writePlay(source, { ...play, wear: { ...play.wear, [id]: entry } }, stamps);
+      return true;
     });
   }
 
@@ -245,6 +280,7 @@
       if (stamp) {
         stamp.kukuStage = stage;
         if (kuku.resetAt) stamp.kukuRun = kuku.resetAt;
+        withBuddy(stamp, play, stamps);
         await source.putStamp(stamp);
       }
       if (review && (stamp || alreadyAwarded)) kuku.review = date;
@@ -320,7 +356,8 @@
         return result("limit");
       }
       if (signature && play.sent.includes(signature)) return result("duplicate");
-      const stamp = logic.makeStamp(challenge, [...stamps, ...play.pending], date, now);
+      // 親の承認を待つ分も、送ったときに いっしょに いた なかまを書いておく（承認でそのまま シールになる）
+      const stamp = withBuddy(logic.makeStamp(challenge, [...stamps, ...play.pending], date, now), play, stamps);
       const reviewed = isTest && main.settings.aiCheck && verdict?.test === true && verdict.score === 100 && verdict.sure === true;
       const immediate = !isTest || reviewed;
       if (!stamp || (!immediate && play.pending.length >= 6)) return result("limit");
@@ -381,7 +418,7 @@
   }
 
   // 全部リセット：シール・着せかえ・クク・ゲームの記録・ごほうびの「渡した」を消す。
-  // チャレンジとごほうびの中身、設定（名前・暗証番号など）は残す。消す前の状態を控えに1つ残す。
+  // チャレンジとごほうびの中身、設定（名前・暗証番号など）、子どもが付けた なかまの なまえは残す。消す前の状態を控えに1つ残す。
   function resetAll(now = new Date()) {
     return mutate(async (source, { main, stamps, play }) => {
       if (typeof source.saveBackup === "function") {
@@ -395,7 +432,7 @@
         for (const stamp of stamps) await source.deleteStamp(stamp.id);
         await source.saveMain(nextMain);
       }
-      const fresh = { ...logic.defaultPlay(), eraAt: nextRevision(play?.eraAt, now) };
+      const fresh = { ...logic.defaultPlay(), names: play?.names ?? {}, eraAt: nextRevision(play?.eraAt, now) };
       await source.savePlay(fresh);
       if (source.kind === "shared") sharedPlay = fresh;
       return true;
@@ -489,7 +526,7 @@
   root.StampStore = Object.freeze({
     load, complete, addPastStamp, deleteStamp, saveChallenge, moveChallenge,
     saveReward, giveReward, deleteReward, saveSettings, exportData, importData, subscribe,
-    setLook, markSeen, kukuClear, startGame, gameResult, adjustGames, resetKuku,
+    setLook, markSeen, setName, setWear, kukuClear, startGame, gameResult, adjustGames, resetKuku,
     resetAll, resetBackup, undoReset,
     submitProof, approveProof: (id) => removePending(id, true), rejectProof: (id) => removePending(id, false),
     assetUrl, deleteProofAsset,

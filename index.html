@@ -13,6 +13,7 @@ img { max-width: 100%; }
 <link rel="stylesheet" href="css/kuku.css">
 <link rel="stylesheet" href="css/games.css">
 <link rel="stylesheet" href="css/proof.css">
+<link rel="stylesheet" href="css/nakama.css">
 <link rel="icon" type="image/webp" href="magic-guide-ruffles.webp">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -35,7 +36,7 @@ img { max-width: 100%; }
       <a href="#today" data-route="today"><span aria-hidden="true" data-text="☀"></span><span data-text="きょう"></span></a>
       <a href="#play" data-route="play"><span aria-hidden="true" data-text="🎮"></span><span data-text="あそぶ"></span></a>
       <a href="#kuku" data-route="kuku"><span aria-hidden="true" data-text="✖️"></span><span data-text="クク"></span></a>
-      <a href="#dress" data-route="dress"><span aria-hidden="true" data-text="🎀"></span><span data-text="きせかえ"></span><span id="dress-dot" class="tab-dot" hidden><span class="sr-only" data-text="あたらしい おとどけもの"></span></span></a>
+      <a href="#dress" data-route="dress"><span aria-hidden="true" data-text="🐾"></span><span data-text="なかま"></span><span id="dress-dot" class="tab-dot" hidden><span class="sr-only" data-text="あたらしい おとどけもの"></span></span></a>
       <a href="#book" data-route="book"><span aria-hidden="true" data-text="📖"></span><span class="nav-wide" data-text="シールちょう"></span><span class="nav-short" data-text="シール"></span></a>
     </nav>
     <button class="gear" id="open-adult" type="button" aria-label="おとなメニュー" data-text="⚙"></button>
@@ -70,6 +71,7 @@ img { max-width: 100%; }
             <h1 id="map-location" tabindex="-1"></h1>
             <span class="loop-badge" id="map-loop" hidden></span>
             <span class="map-tally" id="map-count"></span>
+            <span class="map-nakama" id="map-nakama" hidden></span>
           </div>
           <div class="map-world" id="map-world">
             <img class="map-picture" id="map-picture" alt="" width="1536" height="1024">
@@ -78,7 +80,8 @@ img { max-width: 100%; }
               <img id="map-outfit" src="magic-guide-ruffles.webp" width="628" height="900" alt="">
               <span id="map-outfit-name" class="map-outfit-name"></span>
             </div>
-            <span class="buddy-tile map-buddy" id="map-buddy" aria-hidden="true" hidden></span>
+            <span class="nakama-host map-buddy" id="map-buddy" aria-hidden="true" hidden></span>
+            <span class="nakama-host map-goal" id="map-goal" aria-hidden="true" hidden></span>
             <ol class="map-stops" id="map-stops" aria-label="シールを はる ばしょ"></ol>
           </div>
           <div class="map-controls">
@@ -91,7 +94,7 @@ img { max-width: 100%; }
           </div>
           <div class="guide-speech">
             <img class="portrait" id="speech-outfit" src="magic-guide-ruffles.webp" width="628" height="900" alt="">
-            <span class="buddy-tile speech-buddy" id="speech-buddy" aria-hidden="true" hidden></span>
+            <span class="nakama-host speech-buddy" id="speech-buddy" aria-hidden="true" hidden></span>
             <p id="guide-line"></p>
           </div>
         </section>
@@ -117,7 +120,7 @@ img { max-width: 100%; }
       <div class="view-content"></div>
     </section>
     <section class="paper extra-view" id="view-dress" aria-labelledby="dress-title" hidden>
-      <header class="view-heading"><h1 id="dress-title" tabindex="-1" data-text="きせかえ"></h1></header>
+      <header class="view-heading"><h1 id="dress-title" tabindex="-1" data-text="なかま"></h1></header>
       <div class="view-content"></div>
     </section>
     <section class="paper extra-view" id="view-album" aria-labelledby="album-title" hidden>
@@ -185,6 +188,7 @@ img { max-width: 100%; }
       <button class="map-button" type="button" data-adult-tab="stamps" data-text="シールの修正"></button>
       <button class="map-button" type="button" data-adult-tab="games" data-text="クク・あそび"></button>
       <button class="map-button" type="button" data-adult-tab="proof" data-text="みせて シール"></button>
+      <button class="map-button" type="button" data-adult-tab="nakama" data-text="なかま"></button>
       <button class="map-button" type="button" data-adult-tab="backup" data-text="控え・その他"></button>
     </nav>
     <p class="adult-message" id="adult-message" role="status"></p>
@@ -315,6 +319,31 @@ img { max-width: 100%; }
       <div id="adult-proof-content"></div>
     </section>
 
+    <section id="adult-nakama" aria-labelledby="adult-nakama-title" hidden>
+      <h3 id="adult-nakama-title" data-text="なかま"></h3>
+      <form class="adult-form" id="nakama-name-form">
+        <h4 data-text="名前の修正"></h4>
+        <p class="field-help" data-text="ひらがな・カタカナ・「ー」で1〜8文字。空にして保存すると名前を外します（しゅるいの名前で呼びます）。"></p>
+        <div class="field-row">
+          <label class="field">
+            <span data-text="だれ"></span>
+            <select name="who" required></select>
+          </label>
+          <label class="field wide-field">
+            <span data-text="名前"></span>
+            <input name="name" type="text" maxlength="8" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <button class="adult-primary" type="submit" data-text="保存"></button>
+      </form>
+      <ul class="adult-list" id="nakama-names"></ul>
+      <div class="adult-form">
+        <h4 data-text="絵を待っているなかま"></h4>
+        <p class="field-help" data-text="シールの数に届いたのに、絵がまだのなかまです。絵が入るまで、子どもの画面では「こっちに むかっているよ」と出ます。"></p>
+        <ul class="adult-list" id="nakama-waiting"></ul>
+      </div>
+    </section>
+
     <section id="adult-backup" aria-labelledby="adult-backup-title" hidden>
       <h3 id="adult-backup-title" data-text="控え・その他"></h3>
       <div class="adult-form">
@@ -399,7 +428,7 @@ img { max-width: 100%; }
       <h2 id="celebration-title" data-text="シールを はったよ！"></h2>
       <strong id="celebration-total"></strong>
       <p id="celebration-message"></p>
-      <button type="button" class="celebration-skip" data-text="マップを みる"></button>
+      <button type="button" class="celebration-skip" id="celebration-close" data-text="マップを みる"></button>
       <a class="celebration-skip" id="celebration-dress" href="#dress" data-text="みに いく" hidden></a>
       <a class="celebration-skip" id="celebration-gift" href="#gift" data-text="ごほうびを みる" hidden></a>
     </div>
@@ -435,11 +464,13 @@ img { max-width: 100%; }
 </script>
 <script src="js/maps.js"></script>
 <script src="js/collection.js"></script>
+<script src="js/nakama-figure.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/store-local.js"></script>
 <script src="js/store-artifact.js"></script>
 <script src="js/store.js"></script>
 <script src="js/celebrate.js"></script>
+<script src="js/name-pad.js"></script>
 <script src="js/dress.js"></script>
 <script src="js/kuku-data.js"></script>
 <script src="js/kuku.js"></script>

@@ -10,7 +10,10 @@
       id, name, image,
       stops: commonStops.map(([x, y]) => [x, y]),
       mascot: { left: 0.5, bottom: 29, width: 19 },
-      buddy: { left: 1.5, bottom: 13, width: 9.5 },
+      // いっしょに あるく なかまの わく（よゆう込み。中のキャラは幅9.5%のまま）
+      buddy: { left: 0.8, bottom: 12, width: 11.4 },
+      // ゴールで まつ なかまの かげ絵（10こめの マスの 左上）
+      goal: { left: 71, top: 6, width: 8 },
       nextLabel: "つぎの マップへ",
       ...extra
     };

@@ -4,6 +4,7 @@
   const store = window.StampStore;
   const logic = window.StampLogic;
   const collection = window.StampCollection;
+  const figures = window.StampNakamaFigure;
   const views = window.StampViews;
   const { stopSize } = window.StampMaps;
   const celebration = window.StampCelebrate;
@@ -69,23 +70,38 @@
     setProgress(byId("reward-meter"), reward.goal, total);
   }
 
+  const welcomeWaiting = () => !state.play.seen.includes("welcome:2") && logic.welcomeNakama(state.play).length > 0;
+
+  // ふきだしの順番：①届きもの（はじめの案内）②あと1〜3こで なかま／むかっている なかま ③いままでの順
   function renderGuide(visible, start, capacity, nextMap) {
-    const reward = logic.nextReward(state.rewards, state.stamps.length);
+    const total = state.stamps.length;
+    const reward = logic.nextReward(state.rewards, total);
     const left = activeChallenges().reduce((sum, challenge) =>
       sum + logic.remainingForDay(challenge, state.stamps, day), 0);
-    let speaker = state.settings.guideName;
+    let speaker = logic.givenName("guide", state.play, state.settings);
+    const { buddy } = logic.equippedLook(total, state.play);
+    const walker = buddy !== "none" ? logic.displayName(buddy, state.play, state.settings) : "";
     let line;
-    const deliveries = logic.newDeliveries(state.stamps.length, state.play);
-    if (deliveries.length) {
+    const deliveries = logic.newDeliveries(total, state.play);
+    const next = logic.nextNakama(total, state.play.seen);
+    if (welcomeWaiting()) {
+      line = "あたらしい なかまが あいに きたよ！";
+    } else if (deliveries.length) {
       line = `あたらしい おとどけものが ${deliveries.length}つ あるよ！`;
-    } else if (visible === capacity && state.stamps.length === start + capacity) {
+    } else if (next && next.remaining <= 3) {
+      speaker = walker || speaker;
+      line = `あと ${next.remaining}こで あたらしい なかまに あえるよ！`;
+    } else if (logic.waitingNakama(total, state.play.seen).length) {
+      speaker = walker || speaker;
+      line = "つぎの なかまは いま こっちに むかっているよ。もうすこし まってね";
+    } else if (visible === capacity && total === start + capacity) {
       line = `つぎは ${nextMap.name}だよ！`;
     } else if (reward?.remaining === 0) {
       line = "おうちの ひとに みせてね！";
     } else if (reward && reward.remaining <= 2) {
       line = `あと ${reward.remaining}こで ${reward.label}だよ！`;
     } else if (left === 0 && activeChallenges().length) {
-      speaker = state.settings.catName || speaker;
+      speaker = logic.givenName("kitten", state.play, state.settings) || speaker;
       line = "きょうは ぜんぶ できたね！ また あした";
     } else if (left) {
       line = `きょうは あと ${left}つ できるよ`;
@@ -111,7 +127,15 @@
     world.style.setProperty("--buddy-left", `${map.buddy.left}%`);
     world.style.setProperty("--buddy-bottom", `${map.buddy.bottom}%`);
     world.style.setProperty("--buddy-width", `${map.buddy.width}%`);
+    world.style.setProperty("--goal-left", `${map.goal.left}%`);
+    world.style.setProperty("--goal-top", `${map.goal.top}%`);
+    world.style.setProperty("--goal-width", `${map.goal.width}%`);
+    world.classList.toggle("is-compact-stops", compact.matches);
     renderMapLook();
+    renderGoal(start + capacity);
+    const nextFriend = logic.nextNakama(total, state.play.seen);
+    byId("map-nakama").hidden = !nextFriend;
+    say("map-nakama", nextFriend ? `🐾 あと ${nextFriend.remaining}こで なかま` : "");
     world.style.setProperty("--stop-size", `${compact.matches ? stopSize.compact : stopSize.desktop}px`);
     say("map-location", map.name);
     say("map-count", `${visibleStamps.length - Number(visibleStamps.some((stamp) => stamp.id === arriving))} / ${capacity}`);
@@ -133,11 +157,14 @@
         item.classList.add("is-next");
         item.title = "つぎは ここ";
       }
-      const mark = element("span", "", stamp?.icon ?? number);
+      // たからばこの しるし：5こめの マスの中に、数字のかわりに 🎁（まだのとき）
+      const chest = !stamp && logic.chestAt(number);
+      if (chest) item.classList.add("has-chest");
+      const mark = element("span", "", stamp?.icon ?? (chest ? "🎁" : number));
       mark.setAttribute("aria-hidden", "true");
       item.append(mark, element("span", "sr-only", stamp
         ? `${number}こめ ${kidDate(stamp.date)} ${stamp.label}`
-        : `${number}こめ${number === total + 1 ? " つぎは ここ" : ""}`));
+        : `${number}こめ${chest ? " たからばこ" : ""}${number === total + 1 ? " つぎは ここ" : ""}`));
       return item;
     }));
     const next = byId("next-map");
@@ -162,9 +189,36 @@
     byId("map-outfit").parentElement.setAttribute("aria-label", outfit.name);
     say("map-outfit-name", outfit.id === "base" ? "" : outfit.name);
     collection.outfitImage(byId("speech-outfit"), look.outfit);
-    collection.buddyImage(byId("map-buddy"), look.buddy);
-    collection.buddyImage(byId("speech-buddy"), look.buddy);
+    const wear = look.buddy !== "none" ? logic.equippedWear(look.buddy, state.stamps.length, state.play) : {};
+    for (const id of ["map-buddy", "speech-buddy"]) {
+      const host = byId(id);
+      host.hidden = look.buddy === "none";
+      if (host.hidden) {
+        host.replaceChildren();
+        delete host.dataset.figure;
+      } else figures.mount(host, look.buddy, { wear });
+    }
     collection.showEffect(byId("map-effect"), look.effect);
+  }
+
+  // ゴールで まつ なかま：まだなら かげ絵（絵がまだなら「？」）、もう出会っていたら色つきで立つ
+  function renderGoal(goalNumber) {
+    const host = byId("map-goal");
+    const friend = logic.goalNakama(goalNumber);
+    host.hidden = !friend;
+    if (!friend) {
+      host.replaceChildren();
+      delete host.dataset.figure;
+      host.removeAttribute("title");
+      return;
+    }
+    const total = state.stamps.length;
+    const met = logic.ownedNakama(total, state.play.seen).includes(friend);
+    const mode = met ? "color" : friend.ready ? "shadow" : "unknown";
+    figures.mount(host, friend.id, { mode, wear: met ? logic.equippedWear(friend.id, total, state.play) : {} });
+    host.classList.toggle("is-met", met);
+    if (met) host.title = "ここで であったよ";
+    else host.removeAttribute("title");
   }
 
   function openProof(challenge) {
@@ -358,7 +412,7 @@
       unavailable: "この ページを とじると きろくが きえるよ",
       invalid: "まえの きろくが よめないよ。おうちの ひとに みせてね",
     }[state.issue] ?? "");
-    byId("dress-dot").hidden = !logic.newDeliveries(state.stamps.length, state.play).length;
+    byId("dress-dot").hidden = !logic.newDeliveries(state.stamps.length, state.play).length && !welcomeWaiting();
     const view = viewsByRoute.get(route);
     views[route].render(view.querySelector(".view-content") ?? view, state);
     renderAdult();
@@ -449,11 +503,20 @@
     const reached = reward && !reward.remaining && totalBefore < reward.goal;
     const previous = new Set(logic.newDeliveries(totalBefore, state.play).map(({ id }) => id));
     const deliveries = logic.newDeliveries(total, state.play).filter(({ id }) => !previous.has(id));
+    // 特別なお知らせは1回に1つ（なかま ＞ たからばこ ＞ 衣装 …）。残りは なかまタブの ● とプレゼントで待つ
+    const first = deliveries[0];
+    const arrived = logic.waitingNakama(total, state.play.seen)
+      .some((friend) => logic.nakamaArrival(friend) > totalBefore);
     const dressLink = byId("celebration-dress");
-    dressLink.hidden = !deliveries.length;
+    dressLink.hidden = !first;
+    say("celebration-dress", first?.kind === "nakama" ? "あいに いく" : first?.kind === "chest" ? "あけに いく" : "みに いく");
+    say("celebration-close", first ? "あとで" : "マップを みる");
     byId("celebration-gift").hidden = !reached;
     collection.outfitImage(byId("celebration-outfit"), logic.equippedLook(total, state.play).outfit);
-    const line = deliveries.length ? `${deliveries.map(({ name }) => name).join("と ")}が とどいたよ！`
+    const line = first?.kind === "nakama" ? "ゴール！ だれかが まっているよ…"
+      : first?.kind === "chest" ? "たからばこを みつけたよ！"
+        : first ? `${first.name}が とどいたよ！`
+          : arrived ? "つぎの なかまは いま こっちに むかっているよ。もうすこし まってね"
       : message ?? (reached ? `${reward.label}！ おうちの ひとに みせてね`
         : openedMap ? `つぎは ${logic.mapPage(page + 1).map.name}だよ！`
           : reward?.remaining ? `あと ${reward.remaining}こで ${reward.label}` : byId("guide-line").textContent);
@@ -839,6 +902,55 @@
     byId("stamp-history").replaceChildren(...groups);
   }
 
+  // おとなメニュー「なかま」：名前の修正・絵を待っているなかま（設計書_なかまとコレクション 6.4）
+  const nameForm = byId("nakama-name-form");
+
+  function nameTargets() {
+    const owned = logic.ownedNakama(state.stamps.length, state.play.seen);
+    return [{ id: "guide", label: "魔法少女" }, ...owned.map((friend) => ({ id: friend.id, label: friend.species }))];
+  }
+
+  function fillNameInput() {
+    const entry = state.play.names[nameForm.elements.who.value];
+    nameForm.elements.name.value = entry?.v ?? "";
+  }
+
+  function renderAdultNakama() {
+    const who = nameForm.elements.who;
+    const selection = who.value;
+    const targets = nameTargets();
+    who.replaceChildren(...targets.map(({ id, label }) => {
+      const option = element("option", "", label);
+      option.value = id;
+      return option;
+    }));
+    if (targets.some(({ id }) => id === selection)) who.value = selection;
+    else fillNameInput();
+    byId("nakama-names").replaceChildren(...targets.map(({ id, label }) => {
+      const given = logic.givenName(id, state.play, state.settings);
+      const row = adultRow(`${label}：${given || "（名前なし）"}`, state.play.names[id]?.v ? "" : given ? "おとなメニューの設定の名前" : "", []);
+      row.dataset.nakama = id;
+      return row;
+    }));
+    const total = state.stamps.length;
+    const waiting = logic.waitingNakama(total, state.play.seen).map((friend) =>
+      adultRow(`${friend.emoji} ${friend.species}`, `${logic.nakamaArrival(friend)}こで届く予定・絵の準備待ち（${friend.image}）`, []));
+    if (!waiting.length) {
+      const next = logic.nextNakama(total, state.play.seen);
+      waiting.push(element("li", "field-help", next && !next.ready
+        ? `いまはありません。次に絵が必要なのは ${next.species}（${next.at}こ・${next.image}）です。`
+        : "いまはありません。"));
+    }
+    byId("nakama-waiting").replaceChildren(...waiting);
+  }
+
+  async function submitName(event) {
+    event.preventDefault();
+    const { who, name } = nameForm.elements;
+    if (await adultAction(() => store.setName(who.value, name.value), "名前を保存しました。",
+      "保存できませんでした。ひらがな・カタカナ・「ー」で8文字までにしてください。")) fillNameInput();
+  }
+
   function renderAdult() {
     if (!adult.open || !adultUnlocked) return;
     if (adultTab === "challenges") renderAdultChallenges();
@@ -846,6 +958,7 @@
     if (adultTab === "stamps") renderAdultStamps();
     if (adultTab === "games") renderAdultGames();
     if (adultTab === "proof") views.proof.renderAdult?.(byId("adult-proof-content"), state);
+    if (adultTab === "nakama") renderAdultNakama();
   }
 
   async function submitChallenge(event) {
@@ -945,6 +1058,8 @@
   pastForm.addEventListener("submit", submitPastStamp);
   preferences.addEventListener("submit", submitPreferences);
   gamesForm.addEventListener("submit", submitGamesSettings);
+  nameForm.addEventListener("submit", submitName);
+  nameForm.elements.who.addEventListener("change", fillNameInput);
   byId("bonus-game").addEventListener("click", () =>
     adultAction(() => store.adjustGames(false), "今日の回数を1回足しました。"));
   byId("reset-games").addEventListener("click", async () => {

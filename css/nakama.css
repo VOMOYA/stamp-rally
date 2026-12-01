@@ -1,0 +1,278 @@
+/* なかま：ずかん・おめかし・なまえ・なかまの部品（設計書_なかまとコレクション 4.3・5章） */
+
+/* ---- なかま1ぴきの部品（js/nakama-figure.js） ---- */
+.nakama-host { display: block; }
+.nakama-figure {
+  position: relative;
+  display: block;
+  width: 100%;
+  container-type: inline-size;
+}
+.nakama-stage { position: absolute; inset: 0; transform-origin: 50% 100%; }
+.nakama-body { position: absolute; bottom: 0; }
+.nakama-body > svg, .nakama-body > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.nakama-item { position: absolute; display: block; pointer-events: none; }
+.nakama-item > svg, .nakama-item > img { display: block; width: 100%; height: auto; }
+.nakama-body.has-picture > svg, .nakama-item.has-picture > svg { display: none; }
+.nakama-figure svg text { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; }
+.nakama-figure.is-color .nakama-body > img { filter: drop-shadow(0 2px 2px var(--shadow-stamp)); }
+.nakama-figure.is-shadow .nakama-body > * { filter: brightness(0); opacity: .3; }
+.nakama-unknown {
+  position: absolute;
+  inset: 22% 12% 4%;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--purple-line);
+  border-radius: 50% 50% 50% 12%;
+  background: var(--paper);
+  color: var(--purple);
+  font-size: 42cqw;
+  font-weight: 900;
+  line-height: 1;
+}
+.nakama-figure.is-pokeable { cursor: pointer; touch-action: manipulation; }
+.nakama-figure.is-poked .nakama-stage { animation: nakama-poke .28s ease-out; }
+@keyframes nakama-poke {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.07, .88); }
+}
+
+/* ---- マップ ---- */
+.map-nakama {
+  padding: 3px 8px;
+  border-radius: 9px;
+  background: var(--rose-wash);
+  color: var(--rose-deep);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.map-buddy { display: block; }
+.map-goal {
+  position: absolute;
+  inset-inline-start: var(--goal-left);
+  top: var(--goal-top);
+  width: var(--goal-width);
+  pointer-events: none;
+}
+.map-goal.is-met .nakama-figure { filter: drop-shadow(0 0 4px var(--white)); }
+.map-stop.has-chest:not(.is-filled) { font-size: 20px; }
+
+/* マップの幅で決める：520px未満なら マップのキャラを出さず、ふきだしの横に出す */
+@container (max-width: 519.98px) {
+  .map-guide, .map-buddy { display: none; }
+  .guide-speech .portrait { display: block; flex: none; height: 80px; width: auto; }
+  .speech-buddy:not([hidden]) { display: block; width: 58px; flex: none; animation: buddy-hop 3s ease-in-out infinite; }
+  .map-nakama { order: 5; flex-basis: 100%; padding: 0; background: none; }
+}
+/* ゴールの かげ絵は、マスとのあいだが1.5%以上とれる幅だけ（大きいマス：480px以上／小さいマス：300px以上） */
+@container (max-width: 479.98px) {
+  .map-world:not(.is-compact-stops) .map-goal { display: none; }
+}
+@container (max-width: 299.98px) {
+  .map-goal { display: none; }
+}
+
+/* ---- ずかん ---- */
+.zukan-layout { grid-template-columns: minmax(240px, 1fr) minmax(0, 2.2fr); }
+.zukan-detail { align-content: start; gap: 6px; }
+.zukan-big { width: min(100%, 280px); }
+.zukan-name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--purple-deep);
+  font-size: 24px;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.zukan-rename { min-width: 44px; min-height: 44px; }
+.zukan-species { color: var(--muted); font-size: 15px; }
+.zukan-hello { color: var(--purple-deep); font-size: 16px; }
+.zukan-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.zukan-actions .map-button { min-height: 48px; font-size: 17px; }
+.zukan-walk.is-on { border-color: var(--purple); background: var(--purple-wash); }
+.zukan-list { min-width: 0; }
+.zukan-series h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-block: 0 8px;
+  color: var(--purple-deep);
+}
+.zukan-series + .zukan-series { margin-block-start: 16px; }
+.zukan-count { color: var(--muted); font-size: 16px; }
+.zukan-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.zukan-card {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  min-height: 48px;
+  padding: 6px;
+  border: 1px solid var(--purple-line);
+  border-radius: 14px;
+  background: var(--ground);
+  color: var(--ink);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+button.zukan-card:hover { border-color: var(--purple); }
+button.zukan-card[aria-pressed="true"] { border-color: var(--purple); background: var(--purple-wash); }
+.zukan-card .nakama-host { width: min(100%, 104px); }
+.zukan-card.is-locked { border-style: dashed; background: var(--paper); }
+.zukan-card.is-next { border-color: var(--gold-line); background: var(--cream); }
+.zukan-hint { color: var(--muted); font-size: 13px; line-height: 1.25; }
+.zukan-left { color: var(--rose-deep); }
+.zukan-tag {
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: var(--done);
+  color: var(--done-ink);
+  font-size: 13px;
+}
+.zukan-door {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 96px;
+  border: 2px dashed var(--purple-line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--muted);
+}
+.zukan-door-emoji { font-size: 30px; opacity: .7; }
+
+/* ---- おめかし ---- */
+.wear-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-block-end: 8px; }
+.wear-head h2 { margin: 0; color: var(--purple-deep); }
+.wear-slots { margin-block-end: 10px; }
+.wear-slots .map-button { min-height: 48px; font-size: 17px; }
+.accessory-art { position: relative; display: grid; place-items: center; width: 70px; height: 70px; font-size: 44px; line-height: 1; }
+.accessory-art > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.accessory-art.has-picture { color: transparent; }
+.dress-tile.is-gift .dress-tile-image { background: var(--cream); }
+.wear-none { min-height: 48px; margin-block-start: 10px; font-size: 17px; }
+.wear-none[aria-pressed="true"] { border-color: var(--purple); background: var(--purple-wash); }
+.zukan-detail .dress-flash { inset: 30% 0 auto; text-align: center; }
+.zukan-big { position: relative; }
+
+/* ---- ふく（いままでの きせかえ）に出る なかま ---- */
+.dress-artwork .dress-buddy { width: clamp(64px, 9vw, 112px); flex: none; }
+
+/* ---- とどいた もの・はじめの案内 ---- */
+.delivery-figure { width: 112px; }
+.delivery-figure.is-arriving .nakama-figure { animation: nakama-arrive 1s ease-out both; }
+@keyframes nakama-arrive {
+  from { filter: brightness(0) opacity(.4); transform: translateY(12px) scale(.9); }
+  55% { filter: brightness(0) opacity(.4); }
+  to { filter: none; transform: none; }
+}
+.delivery-box .accessory-art { width: 75px; height: 75px; }
+.delivery-box .zukan-hello { font-size: 15px; }
+.delivery-more { display: flex; align-items: center; justify-content: center; gap: 8px; margin-block-start: 10px; color: var(--purple-deep); }
+.welcome-dialog h2 { margin-block-end: 10px; font-size: clamp(18px, 4vw, 25px); }
+.welcome-note { margin-block: 10px; color: var(--purple-deep); text-align: center; }
+.welcome-close { display: block; min-height: 48px; margin: 0 auto; padding-inline: 18px; font-size: 18px; }
+
+/* ---- なまえを つける（js/name-pad.js） ---- */
+.name-pad {
+  width: min(740px, calc(100% - 20px));
+  max-height: calc(100% - 20px);
+  padding: 14px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--purple-line);
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.name-pad[open] { display: flex; flex-direction: column; }
+.name-pad::backdrop { background: var(--shade); }
+.name-pad-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.name-pad-head h2 { font-size: clamp(18px, 4vw, 24px); overflow-wrap: anywhere; }
+.name-pad-later { min-height: 44px; }
+.name-pad-top { display: flex; align-items: center; gap: 12px; margin-block: 8px; }
+.name-pad-art { display: block; width: 96px; flex: none; }
+.name-pad-art > img { display: block; width: 100%; height: auto; }
+.name-pad-entry { display: grid; flex: 1; gap: 6px; min-width: 0; }
+.name-pad-entry-row { display: flex; align-items: end; flex-wrap: wrap; gap: 4px 8px; }
+.name-pad-field { display: grid; flex: 1 1 180px; gap: 2px; color: var(--purple-deep); }
+.name-pad-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 10px;
+  border: 2px solid var(--purple-line);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 26px;
+  letter-spacing: .08em;
+}
+.name-pad-limit { color: var(--muted); font-size: 14px; }
+.name-pad-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.name-pad-suggest .map-button { min-height: 44px; font-size: 18px; }
+.name-pad-message { min-height: 1.3em; color: var(--rose-deep); font-weight: 700; }
+.name-pad-modes { display: flex; gap: 6px; margin-block: 4px 6px; }
+.name-pad-modes .map-button { min-height: 44px; }
+.name-pad-modes [aria-pressed="true"] { border-color: var(--purple); background: var(--purple-wash); }
+.name-pad-keys {
+  display: grid;
+  grid-template-rows: repeat(5, 48px);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(48px, 1fr);
+  gap: 4px;
+}
+.name-pad-key {
+  min-width: 48px;
+  min-height: 48px;
+  border: 1px solid var(--purple-line);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1;
+}
+.name-pad-key:hover { border-color: var(--purple); background: var(--purple-wash); }
+.name-pad-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-block-start: 10px; }
+.name-pad-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.name-pad-tools .map-button { min-width: 48px; min-height: 48px; font-size: 18px; }
+.name-pad-tools .name-pad-mark { font-size: 30px; line-height: 1; }
+.name-pad-decide { min-height: 48px; padding-inline: 18px; font-size: 19px; }
+
+@media (max-width: 760px) {
+  .zukan-layout { grid-template-columns: minmax(0, 1fr); }
+  .zukan-big { width: 150px; }
+  .zukan-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .zukan-card .nakama-host { width: min(100%, 88px); }
+}
+@media (max-width: 620px) {
+  .name-pad { padding: 10px; }
+  .name-pad-top { margin-block: 4px; }
+  .name-pad-art { width: 64px; }
+  .name-pad-actions { order: 1; margin-block: 4px 6px; }
+  .name-pad-modes { order: 2; }
+  .name-pad-keys {
+    order: 3;
+    grid-template-rows: none;
+    grid-auto-flow: row;
+    grid-template-columns: repeat(5, minmax(48px, 1fr));
+  }
+}
