@@ -53,6 +53,14 @@
   white-space: nowrap;
 }
 .map-buddy { display: block; }
+.map-friend {
+  position: absolute;
+  inset-inline-start: var(--friend-left);
+  bottom: var(--friend-bottom);
+  width: var(--friend-width);
+  pointer-events: none;
+}
+.speech-friend { display: none; }
 .map-goal {
   position: absolute;
   inset-inline-start: var(--goal-left);
@@ -65,9 +73,10 @@
 
 /* マップの幅で決める：520px未満なら マップのキャラを出さず、ふきだしの横に出す */
 @container (max-width: 519.98px) {
-  .map-guide, .map-buddy { display: none; }
+  .map-guide, .map-buddy, .map-friend { display: none; }
   .guide-speech .portrait { display: block; flex: none; height: 80px; width: auto; }
   .speech-buddy:not([hidden]) { display: block; width: 58px; flex: none; animation: buddy-hop 3s ease-in-out infinite; }
+  .speech-friend:not([hidden]) { display: block; width: 44px; flex: none; }
   .map-nakama { order: 5; flex-basis: 100%; padding: 0; background: none; }
 }
 /* ゴールの かげ絵は、マスとのあいだが1.5%以上とれる幅だけ（大きいマス：480px以上／小さいマス：300px以上） */
@@ -108,7 +117,7 @@
   color: var(--purple-deep);
 }
 .zukan-series + .zukan-series { margin-block-start: 16px; }
-.zukan-count { color: var(--muted); font-size: 16px; }
+
 .zukan-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
@@ -134,11 +143,12 @@
 }
 button.zukan-card:hover { border-color: var(--purple); }
 button.zukan-card[aria-pressed="true"] { border-color: var(--purple); background: var(--purple-wash); }
-.zukan-card .nakama-host { width: min(100%, 104px); }
+.zukan-card .nakama-host { width: min(100%, 84px); }
+.zukan-friends .zukan-card .nakama-host { width: min(100%, 126px); }
+.zukan-friends h2 { font-size: 1.5rem; }
+.zukan-detail-line { font-size: 15px; }
 .zukan-card.is-locked { border-style: dashed; background: var(--paper); }
-.zukan-card.is-next { border-color: var(--gold-line); background: var(--cream); }
 .zukan-hint { color: var(--muted); font-size: 13px; line-height: 1.25; }
-.zukan-left { color: var(--rose-deep); }
 .zukan-tag {
   padding: 1px 7px;
   border-radius: 8px;
@@ -178,6 +188,10 @@ button.zukan-card[aria-pressed="true"] { border-color: var(--purple); background
 
 /* ---- とどいた もの・はじめの案内 ---- */
 .delivery-figure { width: 112px; }
+.delivery-pair { display: flex; width: 100%; justify-content: center; align-items: end; gap: 5px; }
+.delivery-pair .delivery-figure { width: min(52%, 112px); }
+.delivery-pair .delivery-figure + .delivery-figure { width: min(38%, 78px); }
+.delivery-speech { width: 100%; }
 .delivery-figure.is-arriving .nakama-figure { animation: nakama-arrive 1s ease-out both; }
 @keyframes nakama-arrive {
   from { filter: brightness(0) opacity(.4); transform: translateY(12px) scale(.9); }
@@ -275,4 +289,106 @@ button.zukan-card[aria-pressed="true"] { border-color: var(--purple); background
     grid-auto-flow: row;
     grid-template-columns: repeat(5, minmax(48px, 1fr));
   }
+}
+
+.guide-art { position: relative; }
+.guide-art > img { display: block; }
+.guide-hat { position: absolute; inset: 0; display: block; pointer-events: none; }
+.guide-hat > .nakama-item { position: absolute; }
+.guide-speech .portrait > img { width: auto; height: 100%; }
+.dress-figure > .guide-art { display: block; height: 100%; }
+.dress-figure > .guide-art > .dress-guide { width: 100%; object-fit: fill; }
+.dress-figure { width: min(100%, calc(min(60vh, 440px) * 628 / 900)); aspect-ratio: 628 / 900; }
+.dress-tile-image .guide-art { display: block; width: max-content; }
+.delivery-box .guide-art { display: block; }
+.dress-artwork .dress-friend { width: clamp(58px, 8vw, 100px); flex: 0 1 auto; }
+.dress-artwork .dress-buddy { flex-shrink: 1; }
+.dress-layout.dress-single { grid-template-columns: minmax(0, 1fr); }
+.dress-bar a.map-button { text-decoration: none; }
+
+.match-ribbon {
+  display: inline-block;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: #ffedc7;
+  color: #60382c;
+  font-weight: 900;
+}
+.guide-copy > .match-ribbon { margin-block-start: 4px; }
+.is-matching { filter: drop-shadow(0 0 4px #ffd87e); }
+.bond-hearts { color: #9d3469; font-weight: 900; letter-spacing: .12em; line-height: 1.2; }
+.zukan-card.is-kira, .zukan-detail.is-kira {
+  border: 2px solid #ce9a43;
+  background: linear-gradient(122deg, #fff8dd, #fff, #f4e9ff);
+  box-shadow: 0 0 12px #f2c65f88;
+}
+.zukan-spin .nakama-stage { animation: zukan-spin .45s ease-in-out; }
+@keyframes zukan-spin { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(-1); } }
+.wear-nudges { margin-block-start: 12px; }
+.wear-nudges > summary { min-height: 44px; padding: 10px 4px; cursor: pointer; }
+.wear-nudges .map-button { min-width: 44px; }
+.nakama-gem {
+  display: block;
+  aspect-ratio: 1;
+  width: 60%;
+  margin-inline: auto;
+  background: var(--gem-color);
+  clip-path: polygon(24% 8%, 76% 8%, 98% 40%, 50% 92%, 2% 40%);
+  box-shadow: inset 0 0 0 3px #745b8c55;
+}
+.accessory-art > .nakama-gem { width: 86%; }
+.accessory-shine { position: relative; }
+.accessory-shine::after {
+  content: "✦";
+  position: absolute;
+  inset: 0 0 auto auto;
+  color: #a56422;
+  font-size: 24px;
+  text-shadow: 0 0 6px #ffcb68;
+}
+.nakama-item.nakama-gem { position: absolute; }
+.letter-list, .matches-list, .celebration-deliveries { display: grid; gap: 6px; padding: 0; list-style: none; }
+.matches-list { display: flex; flex-wrap: wrap; }
+.letter-paper {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 460px;
+  padding: 12px;
+  background: #fff7e4;
+  border: 1px solid #e4cda6;
+  border-radius: 12px;
+  color: #543653;
+}
+.letter-paper p { margin: 0; white-space: pre-line; }
+.letter-sender { width: 80px; }
+.delivery-box.is-chest-choice { grid-column: 1 / -1; }
+.chest-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; max-width: 420px; }
+.chest-options:has(> :only-child) { grid-template-columns: minmax(0, 1fr); max-width: 220px; }
+.chest-pick {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--purple-line);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--purple-deep);
+  font: inherit;
+  cursor: pointer;
+}
+.chest-pick:hover { border-color: var(--purple); background: var(--purple-wash); }
+.chest-pick > span:last-child { font-weight: 900; }
+.chest-choice-note { margin: 0; color: var(--purple-deep); }
+.chest-choice-note:empty { display: none; }
+.celebration-deliveries { margin-block: 6px 12px; text-align: start; }
+.celebration-deliveries > li { padding: 3px 6px; border-radius: 8px; background: var(--purple-wash); }
+.book-counts li:has(.book-medal) { grid-template-columns: auto minmax(0, 1fr) auto auto auto; }
+@media (max-width: 760px) {
+  .dress-figure { width: min(100%, calc(220px * 628 / 900)); }
+  .book-counts li:has(.book-medal) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zukan-spin .nakama-stage { animation: none; }
 }

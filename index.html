@@ -14,6 +14,7 @@ img { max-width: 100%; }
 <link rel="stylesheet" href="css/games.css">
 <link rel="stylesheet" href="css/proof.css">
 <link rel="stylesheet" href="css/nakama.css">
+<link rel="stylesheet" href="css/plaza.css">
 <link rel="icon" type="image/webp" href="magic-guide-ruffles.webp">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
@@ -39,8 +40,15 @@ img { max-width: 100%; }
       <a href="#dress" data-route="dress"><span aria-hidden="true" data-text="🐾"></span><span data-text="なかま"></span><span id="dress-dot" class="tab-dot" hidden><span class="sr-only" data-text="あたらしい おとどけもの"></span></span></a>
       <a href="#book" data-route="book"><span aria-hidden="true" data-text="📖"></span><span class="nav-wide" data-text="シールちょう"></span><span class="nav-short" data-text="シール"></span></a>
     </nav>
-    <button class="gear" id="open-adult" type="button" aria-label="おとなメニュー" data-text="⚙"></button>
+    <div class="header-controls">
+      <button class="map-button" id="open-sound" type="button" popovertarget="sound-controls">おと</button>
+      <button class="gear" id="open-adult" type="button" aria-label="おとなメニュー" data-text="⚙"></button>
+    </div>
   </header>
+  <div class="sound-controls" id="sound-controls" popover role="group" aria-label="おと">
+    <button class="map-button" id="toggle-music" type="button" aria-pressed="true">おんがく</button>
+    <button class="map-button" id="toggle-voice" type="button" aria-pressed="true">こえ</button>
+  </div>
 
   <main id="main">
     <section id="view-today" aria-label="きょう">
@@ -79,8 +87,10 @@ img { max-width: 100%; }
               <div id="map-effect" class="look-effect" aria-hidden="true"></div>
               <img id="map-outfit" src="magic-guide-ruffles.webp" width="628" height="900" alt="">
               <span id="map-outfit-name" class="map-outfit-name"></span>
+              <span class="guide-hat" id="map-guide-hat" aria-hidden="true"></span>
             </div>
             <span class="nakama-host map-buddy" id="map-buddy" aria-hidden="true" hidden></span>
+            <span class="nakama-host map-friend" id="map-friend" aria-hidden="true" hidden></span>
             <span class="nakama-host map-goal" id="map-goal" aria-hidden="true" hidden></span>
             <ol class="map-stops" id="map-stops" aria-label="シールを はる ばしょ"></ol>
           </div>
@@ -93,9 +103,17 @@ img { max-width: 100%; }
             <button class="map-button" id="next-map" type="button"></button>
           </div>
           <div class="guide-speech">
-            <img class="portrait" id="speech-outfit" src="magic-guide-ruffles.webp" width="628" height="900" alt="">
+            <span class="portrait guide-art">
+              <img id="speech-outfit" src="magic-guide-ruffles.webp" width="628" height="900" alt="">
+              <span class="guide-hat" id="speech-guide-hat" aria-hidden="true"></span>
+            </span>
             <span class="nakama-host speech-buddy" id="speech-buddy" aria-hidden="true" hidden></span>
-            <p id="guide-line"></p>
+            <span class="nakama-host speech-friend" id="speech-friend" aria-hidden="true" hidden></span>
+            <div class="guide-copy">
+              <p id="guide-line"></p>
+              <span class="match-ribbon" id="map-match" data-text="✨ おそろい" hidden></span>
+              <p class="character-speech" id="guide-voice" role="status" hidden></p>
+            </div>
           </div>
         </section>
 
@@ -124,7 +142,21 @@ img { max-width: 100%; }
       <div class="view-content"></div>
     </section>
     <section class="paper extra-view" id="view-album" aria-labelledby="album-title" hidden>
-      <header class="view-heading"><h1 id="album-title" tabindex="-1" data-text="アルバム"></h1></header>
+      <header class="view-heading">
+        <h1 id="album-title" tabindex="-1" data-text="アルバム"></h1>
+        <a class="map-button" href="#photos" data-text="きねんしゃしん"></a>
+      </header>
+      <div class="view-content"></div>
+    </section>
+    <section class="paper extra-view" id="view-plaza" aria-labelledby="plaza-title" hidden>
+      <header class="view-heading">
+        <h1 id="plaza-title" tabindex="-1" data-text="ひろば"></h1>
+        <a class="map-button" href="#dress" data-text="なかま"></a>
+      </header>
+      <div class="view-content"></div>
+    </section>
+    <section class="paper extra-view" id="view-photos" aria-labelledby="photos-title" hidden>
+      <header class="view-heading"><h1 id="photos-title" tabindex="-1" data-text="きねんしゃしん"></h1></header>
       <div class="view-content"></div>
     </section>
     <section class="paper extra-view" id="view-book" aria-labelledby="book-title" hidden>
@@ -321,6 +353,22 @@ img { max-width: 100%; }
 
     <section id="adult-nakama" aria-labelledby="adult-nakama-title" hidden>
       <h3 id="adult-nakama-title" data-text="なかま"></h3>
+      <form class="adult-form" id="nakama-settings-form">
+        <label class="field">
+          <span data-text="着せかえ・おめかし・ひろばの1日の時間"></span>
+          <select name="dressMinutes">
+            <option value="10" data-text="10分"></option>
+            <option value="15" data-text="15分"></option>
+            <option value="20" data-text="20分"></option>
+            <option value="0" data-text="制限なし"></option>
+          </select>
+        </label>
+        <label class="check-field">
+          <input type="checkbox" name="letters">
+          <span data-text="おてがみを出す"></span>
+        </label>
+        <button class="adult-primary" type="submit" data-text="設定を保存"></button>
+      </form>
       <form class="adult-form" id="nakama-name-form">
         <h4 data-text="名前の修正"></h4>
         <p class="field-help" data-text="ひらがな・カタカナ・「ー」で1〜8文字。空にして保存すると名前を外します（しゅるいの名前で呼びます）。"></p>
@@ -373,8 +421,13 @@ img { max-width: 100%; }
       <form class="adult-form" id="preferences-form">
         <h4 data-text="音・名前・暗証番号"></h4>
         <label class="field check-field">
-          <input name="sound" type="checkbox"><span data-text="シールを貼るときの音を鳴らす"></span>
+          <input name="sound" type="checkbox"><span data-text="効果音を鳴らす"></span>
         </label>
+        <div class="field-row sound-volumes">
+          <label class="field">BGM<input name="bgmVolume" type="range" min="0" max="1" step="0.01"></label>
+          <label class="field">声<input name="voiceVolume" type="range" min="0" max="1" step="0.01"></label>
+          <label class="field">効果音<input name="sfxVolume" type="range" min="0" max="1" step="0.01"></label>
+        </div>
         <div class="field-row">
           <label class="field">
             <span data-text="魔法少女の名前"></span>
@@ -428,6 +481,8 @@ img { max-width: 100%; }
       <h2 id="celebration-title" data-text="シールを はったよ！"></h2>
       <strong id="celebration-total"></strong>
       <p id="celebration-message"></p>
+      <ul id="celebration-deliveries" class="celebration-deliveries" hidden></ul>
+      <p class="character-speech" id="celebration-voice" aria-live="polite" hidden></p>
       <button type="button" class="celebration-skip" id="celebration-close" data-text="マップを みる"></button>
       <a class="celebration-skip" id="celebration-dress" href="#dress" data-text="みに いく" hidden></a>
       <a class="celebration-skip" id="celebration-gift" href="#gift" data-text="ごほうびを みる" hidden></a>
@@ -464,14 +519,19 @@ img { max-width: 100%; }
 </script>
 <script src="js/maps.js"></script>
 <script src="js/collection.js"></script>
+<script src="js/letters.js"></script>
 <script src="js/nakama-figure.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/store-local.js"></script>
 <script src="js/store-artifact.js"></script>
 <script src="js/store.js"></script>
+<script src="js/sound-data.js"></script>
+<script src="js/sound.js"></script>
 <script src="js/celebrate.js"></script>
 <script src="js/name-pad.js"></script>
+<script src="js/dress-time.js"></script>
 <script src="js/dress.js"></script>
+<script src="js/plaza.js"></script>
 <script src="js/kuku-data.js"></script>
 <script src="js/kuku.js"></script>
 <script src="js/games/common.js"></script>

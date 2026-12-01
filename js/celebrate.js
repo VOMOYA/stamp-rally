@@ -19,12 +19,14 @@
   function tone(frequency, seconds = .24, at = audio?.currentTime) {
     if (audio?.state !== "running" || !Number.isFinite(frequency) || frequency <= 0
       || !Number.isFinite(seconds) || seconds <= 0) return;
+    const level = window.StampSound.effectsVolume();
+    if (!level) return;
     const oscillator = audio.createOscillator();
     const volume = audio.createGain();
     oscillator.type = "sine";
     oscillator.frequency.value = frequency;
     volume.gain.setValueAtTime(0.001, at);
-    volume.gain.exponentialRampToValueAtTime(0.055, at + Math.min(.025, seconds / 2));
+    volume.gain.exponentialRampToValueAtTime(0.055 * level + 0.001, at + Math.min(.025, seconds / 2));
     volume.gain.exponentialRampToValueAtTime(0.001, at + seconds);
     oscillator.connect(volume).connect(audio.destination);
     oscillator.start(at);
@@ -51,7 +53,7 @@
     container.replaceChildren(...pieces);
   }
 
-  function play({ overlay, icon, particles, mark, total, message, special, sound, keepOpen = false, target, onLand }) {
+  function play({ overlay, icon, particles, mark, total, message, special, sound, jingle = "sticker", keepOpen = false, target, onLand }) {
     const reduced = motion.matches;
     const skip = overlay.querySelector("button");
     let landed = false;
@@ -91,7 +93,7 @@
     overlay.addEventListener("click", stop);
     overlay.showModal();
     skip.focus({ preventScroll: true });
-    if (sound) chime(special);
+    if (sound) window.StampSound.playJingle(jingle, () => chime(special));
     if (!reduced) {
       scatter(particles, special ? 35 : 18);
       flightTimer = setTimeout(() => {
@@ -119,5 +121,11 @@
     return finished;
   }
 
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && audio) {
+      void audio.close().catch(() => {});
+      audio = null;
+    }
+  });
   window.StampCelebrate = { play, unlockAudio, chime, tone, motion };
 })();

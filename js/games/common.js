@@ -106,6 +106,7 @@
       };
       resume();
       return {
+        context: audio,
         now: () => audio.state === "running" ? audio.currentTime : null,
         resume,
         close: () => { void audio.close().catch(() => {}); },
@@ -122,7 +123,7 @@
     return new Promise((resolve) => {
       const live = new AbortController();
       const listening = { signal: live.signal };
-      const clock = makeClock(() => performance.now() / 1000, () => sound() ? audioClock?.now() ?? null : null);
+      const clock = makeClock(() => performance.now() / 1000, () => audioClock?.now() ?? null);
       const screen = element("div", "stamp-game-run");
       const hud = element("div", "stamp-game-hud");
       const status = element("p", "stamp-game-status");
@@ -150,6 +151,7 @@
         ended = true;
         active = false;
         cancelAnimationFrame(animation);
+        handlers?.pause?.();
         live.abort();
         resolve(result);
       }
@@ -191,7 +193,7 @@
       function resume() {
         if (ended || active || document.hidden) return;
         unlockSound(sound());
-        if (sound()) audioClock?.resume();
+        audioClock?.resume();
         hud.inert = false;
         area.inert = false;
         screen.classList.remove("is-paused");
@@ -199,6 +201,7 @@
         (focused ?? handlers.focus)?.focus({ preventScroll: true });
         lastFrame = clock.now();
         clock.resume();
+        handlers.resume?.(lastFrame);
         active = true;
         animation = requestAnimationFrame(tick);
       }
@@ -235,6 +238,7 @@
       active = true;
       if (document.hidden) pause();
       else {
+        handlers.resume?.(0);
         handlers.focus?.focus({ preventScroll: true });
         animation = requestAnimationFrame(tick);
       }

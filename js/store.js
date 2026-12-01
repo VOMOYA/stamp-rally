@@ -77,11 +77,32 @@
   }
 
   // シールに「そのとき いっしょに あるいていた なかま」を書く（いなければ付けない）
-  function withBuddy(stamp, play, stamps) {
+  function withWalkers(stamp, play, stamps) {
     if (!stamp || !play) return stamp;
-    const { buddy } = logic.equippedLook(stamps.length, play);
-    if (buddy !== "none") stamp.buddy = buddy;
+    const look = logic.equippedLook(stamps.length, play);
+    for (const kind of ["buddy", "friend"]) if (look[kind] !== "none") stamp[kind] = look[kind];
     return stamp;
+  }
+
+  function withLetter(main, play, stamps, stamp, now) {
+    const date = logic.dayString(now);
+    if (!stamp || !main.settings.letters || play.letters[date] || !root.StampLetters) return play;
+    const from = [stamp.friend, stamp.buddy, "kitten"].find((id) =>
+      logic.ownedNakama(stamps.length, play.seen).some((friend) => friend.id === id));
+    const previousDates = stamps.filter(({ id }) => id !== stamp.id);
+    const close = [stamp.friend, stamp.buddy, "kitten"].filter(Boolean).find((id) =>
+      logic.bondLevel(id, stamps, play.seen).kira && !logic.bondLevel(id, previousDates, play.seen).kira);
+    const count = stamps.filter(({ challengeId }) => challengeId === stamp.challengeId).length;
+    const active = main.challenges.filter(({ active }) => active);
+    const all = active.some(({ id }) => id === stamp.challengeId) && stamp.date === date
+      && active.every((challenge) => !logic.remainingForDay(challenge, stamps, date));
+    let details;
+    if (close) details = { kind: "bond", from: close, count: logic.bondLevel(close, stamps).count, unit: close === "kitten" ? "にち" : "こ" };
+    else if ([5, 20, 50].includes(count)) details = { kind: "count", count, challengeId: stamp.challengeId };
+    else if (all) details = { kind: "day", count: active.length };
+    if (!details) return play;
+    const letter = { ...root.StampLetters.make({ date, from, ...details }), stampAt: stamp.at };
+    return { ...play, letters: { ...play.letters, [date]: letter } };
   }
 
   function addStamp(id, date, allowInactive, now = new Date(), byChild = false) {
@@ -89,8 +110,13 @@
       const challenge = main.challenges.find((entry) => entry.id === id && (entry.active || allowInactive));
       if (!challenge || (!allowInactive && challenge.proof !== "none")) return null;
       const stamp = logic.makeStamp(challenge, stamps, date, now);
-      if (stamp && byChild) withBuddy(stamp, play, stamps);
-      if (stamp) await source.putStamp(stamp);
+      if (stamp) {
+        if (byChild) withWalkers(stamp, play, stamps);
+        await source.putStamp(stamp);
+        const placed = [...stamps, stamp];
+        const next = byChild ? withLetter(main, play, placed, stamp, now) : play;
+        if (next !== play) await writePlay(source, next, placed);
+      }
       return stamp;
     });
   }
@@ -105,9 +131,14 @@
   }
 
   async function deleteStamp(id, { deletePhoto = false } = {}) {
-    return mutate(async (source, { stamps }) => {
+    return mutate(async (source, { play, stamps }) => {
       const stamp = stamps.find((entry) => entry.id === id);
       if (!stamp) return false;
+      const bonds = [stamp.buddy, stamp.friend, "kitten"].filter(Boolean).flatMap((id) => {
+        const { level } = logic.bondLevel(id, stamps, play.seen);
+        return level > 1 && !play.seen.includes(`bond:${id}:${level}`) ? [`bond:${id}:${level}`] : [];
+      });
+      if (bonds.length) await writePlay(source, { ...play, seen: [...play.seen, ...bonds] }, stamps);
       if (deletePhoto && stamp.proof?.asset) await source.deleteAsset(stamp.proof.asset);
       await source.deleteStamp(id);
       return true;
@@ -192,27 +223,43 @@
     const next = logic.mergePlay(current.play, candidate, logic.mergeStamps(current.stamps, stamps));
     await source.savePlay(next);
     if (source.kind === "shared") sharedPlay = logic.mergePlay(sharedPlay, next, stamps);
+    return next;
   }
 
   function nextRevision(previous, now = new Date()) {
     return new Date(Math.max(+now, (Date.parse(previous) || 0) + 1)).toISOString();
   }
 
+  function rememberMatch(stamps, play) {
+    const match = logic.matchingStyle(stamps.length, play);
+    const id = match && "match:" + match.set;
+    return id && !play.seen.includes(id) ? { ...play, seen: [...play.seen, id] } : play;
+  }
+
   function setLook(changes) {
-    return mutate(async (source, { play, stamps }) => {
+    return mutate(async (source, { main, play, stamps }) => {
       const available = logic.availableLook(stamps.length, play);
       const entries = Object.entries(changes);
       if (!entries.length || !entries.every(([key, value]) => Object.hasOwn(available, key) && available[key].includes(value))) return false;
+      if (entries.some(([key]) => key === "outfit" || key === "effect")
+        && logic.dressStatus(main.settings.dressMinutes, play.dress).resting) return false;
       const look = { ...play.look, ...changes };
-      await writePlay(source, { ...play, look, lookAt: nextRevision(play.lookAt) }, stamps);
+      await writePlay(source, rememberMatch(stamps, { ...play, look, lookAt: nextRevision(play.lookAt) }), stamps);
       return true;
     });
   }
 
   function markSeen(ids) {
     return mutate(async (source, { play, stamps }) => {
-      const delivered = logic.seenCandidates(stamps.length, play);
-      const seen = [...play.seen, ...[...new Set(ids)].filter((id) => delivered.has(id) && !play.seen.includes(id))];
+      const delivered = logic.seenCandidates(stamps.length, play, stamps);
+      const requested = new Set(ids);
+      // ペアの紹介は同じ保存で確定する。
+      for (const delivery of logic.newDeliveries(stamps.length, play, stamps)) {
+        if (["nakama", "medal"].includes(delivery.kind) && delivery.seen.some((id) => requested.has(id))) {
+          for (const id of delivery.seen) requested.add(id);
+        }
+      }
+      const seen = [...play.seen, ...[...requested].filter((id) => delivered.has(id) && !play.seen.includes(id))];
       if (seen.length !== play.seen.length) await writePlay(source, { ...play, seen }, stamps);
       return seen.length !== play.seen.length || ids.every((id) => play.seen.includes(id));
     });
@@ -234,13 +281,92 @@
 
   // おめかし：持っている なかま・持っている物・場所が合うときだけ（null で外す）
   function setWear(id, slot, accessoryId, now = new Date()) {
-    return mutate(async (source, { play, stamps }) => {
-      if (!logic.canWear(id, slot, accessoryId, stamps.length, play)) return false;
+    return mutate(async (source, { main, play, stamps }) => {
+      if (logic.dressStatus(main.settings.dressMinutes, play.dress, logic.dayString(now)).resting
+        || !logic.canWear(id, slot, accessoryId, stamps.length, play)) return false;
       const current = play.wear[id];
       if (current && (current[slot] ?? null) === accessoryId) return true;
       const entry = { head: null, back: null, hand: null, ...current, [slot]: accessoryId, at: nextRevision(current?.at, now) };
+      await writePlay(source, rememberMatch(stamps, { ...play, wear: { ...play.wear, [id]: entry } }), stamps);
+      return true;
+    });
+  }
+
+  function pickChest(number, id, now = new Date()) {
+    return mutate(async (source, { play, stamps }) => {
+      if (!logic.chestOptions(number, stamps.length, play).some((item) => item.id === id)) return false;
+      const next = await writePlay(source, { ...play, picks: { ...play.picks, [number]: id },
+        pickAt: { ...play.pickAt, [number]: nextRevision(play.pickAt[number], now) } }, stamps);
+      return next.picks[number] === id && logic.ownedAccessories(stamps.length, next).some((item) => item.id === id);
+    });
+  }
+
+  function nudgeWear(id, slot, adjustment, now = new Date()) {
+    return mutate(async (source, { main, play, stamps }) => {
+      const item = logic.equippedWear(id, stamps.length, play)[slot];
+      if (logic.dressStatus(main.settings.dressMinutes, play.dress, logic.dayString(now)).resting
+        || !item || !logic.canWear(id, slot, item, stamps.length, play) || !logic.validNudge(adjustment)) return false;
+      const { dx, dy, s } = adjustment;
+      const current = play.wear[id];
+      const entry = { ...current, at: nextRevision(current.at, now),
+        nudge: { ...current.nudge, [slot]: { ...current.nudge?.[slot], dx, dy, s, item } } };
       await writePlay(source, { ...play, wear: { ...play.wear, [id]: entry } }, stamps);
       return true;
+    });
+  }
+
+  function savePlaza(scene, now = new Date()) {
+    return mutate(async (source, { main, play, stamps }) => {
+      const total = stamps.length;
+      if (logic.dressStatus(main.settings.dressMinutes, play.dress, logic.dayString(now)).resting
+        || !logic.plazaBackgrounds(total).some(({ id }) => id === scene?.bg)) return false;
+      const allowed = new Set(logic.plazaScene(total, play).items.map(({ id }) => id));
+      const previous = new Map((play.plaza?.items ?? []).map((item) => [item.id, item]));
+      const items = logic.readPlazaItems(scene.items).filter(({ id }) => allowed.has(id))
+        .map(({ id, x, y, s }) => ({ ...previous.get(id), id, x, y, s }));
+      const plaza = { ...play.plaza, bg: scene.bg, items, at: nextRevision(play.plaza?.at, now) };
+      await writePlay(source, { ...play, plaza }, stamps);
+      return true;
+    });
+  }
+
+  function takePhoto(now = new Date()) {
+    return mutate(async (source, { main, play, stamps }) => {
+      if (play.photos.length >= logic.photoLimit
+        || logic.dressStatus(main.settings.dressMinutes, play.dress, logic.dayString(now)).resting) return false;
+      const total = stamps.length;
+      const { bg, items } = logic.plazaScene(total, play);
+      const outfit = logic.equippedLook(total, play).outfit;
+      // 撮影時刻が同じ端末どうしでも、別々の写真として残す。
+      const suffix = Array.from(newId(), (char) => String(char.charCodeAt(0)).padStart(3, "0")).join("");
+      const at = now.toISOString().replace("Z", suffix + "Z");
+      const photo = { at, bg, outfit, items: items.map((item) => {
+        const id = item.id === "guide" ? "kitten" : item.id;
+        return { ...item, name: logic.displayName(item.id, play, main.settings),
+          wear: logic.equippedWear(id, total, play), nudge: logic.equippedNudges(id, total, play) };
+      }) };
+      await writePlay(source, { ...play, photos: [...play.photos, photo] }, stamps);
+      return true;
+    });
+  }
+
+  function deletePhoto(at, now = new Date()) {
+    return mutate(async (source, { play, stamps }) => {
+      if (!play.photos.some((photo) => photo.at === at)) return Object.hasOwn(play.gonePhotos, at);
+      await writePlay(source, { ...play, photos: play.photos.filter((photo) => photo.at !== at),
+        gonePhotos: { ...play.gonePhotos, [at]: now.toISOString() } }, stamps);
+      return true;
+    });
+  }
+
+  function addDressTime(seconds, now = new Date(), era) {
+    if (!Number.isSafeInteger(seconds) || seconds < 1) return Promise.resolve(false);
+    return mutate(async (source, { play, stamps }) => {
+      if (era !== undefined && (play.eraAt ?? null) !== era) return false;
+      const date = logic.dayString(now);
+      const sec = (play.dress.date === date ? play.dress.sec : 0) + seconds;
+      const next = await writePlay(source, { ...play, dress: { ...play.dress, date, sec } }, stamps);
+      return next.dress;
     });
   }
 
@@ -280,11 +406,12 @@
       if (stamp) {
         stamp.kukuStage = stage;
         if (kuku.resetAt) stamp.kukuRun = kuku.resetAt;
-        withBuddy(stamp, play, stamps);
+        withWalkers(stamp, play, stamps);
         await source.putStamp(stamp);
       }
       if (review && (stamp || alreadyAwarded)) kuku.review = date;
-      await writePlay(source, { ...play, kuku }, stamp ? [...stamps, stamp] : stamps);
+      const placed = stamp ? [...stamps, stamp] : stamps;
+      await writePlay(source, withLetter(main, { ...play, kuku }, placed, stamp, now), placed);
       return {
         stamp,
         newGem: !review && mode === "random" && firstClear,
@@ -357,7 +484,7 @@
       }
       if (signature && play.sent.includes(signature)) return result("duplicate");
       // 親の承認を待つ分も、送ったときに いっしょに いた なかまを書いておく（承認でそのまま シールになる）
-      const stamp = withBuddy(logic.makeStamp(challenge, [...stamps, ...play.pending], date, now), play, stamps);
+      const stamp = withWalkers(logic.makeStamp(challenge, [...stamps, ...play.pending], date, now), play, stamps);
       const reviewed = isTest && main.settings.aiCheck && verdict?.test === true && verdict.score === 100 && verdict.sure === true;
       const immediate = !isTest || reviewed;
       if (!stamp || (!immediate && play.pending.length >= 6)) return result("limit");
@@ -373,7 +500,7 @@
         await source.putStamp(stamp);
         const placed = [...stamps, stamp];
         if (source.kind === "shared") sharedPlay = logic.mergePlay(sharedPlay, next, placed);
-        await writePlay(source, next, placed);
+        await writePlay(source, withLetter(main, next, placed, stamp, now), placed);
         return result("stamped", stamp);
       }
       const pending = { ...stamp, type, asset, seconds, ...(signature ? { signature } : {}) };
@@ -397,7 +524,8 @@
         await source.deleteAsset(waiting.asset);
       }
       const dismissed = { ...play.dismissed, [logic.pendingKey(waiting)]: new Date().toISOString() };
-      await writePlay(source, { ...play, dismissed }, stamp ? [...stamps, stamp] : stamps);
+      const placed = stamp ? [...stamps, stamp] : stamps;
+      await writePlay(source, withLetter(main, { ...play, dismissed }, placed, stamp, new Date()), placed);
       return approve ? stamp : true;
     });
   }
@@ -526,7 +654,8 @@
   root.StampStore = Object.freeze({
     load, complete, addPastStamp, deleteStamp, saveChallenge, moveChallenge,
     saveReward, giveReward, deleteReward, saveSettings, exportData, importData, subscribe,
-    setLook, markSeen, setName, setWear, kukuClear, startGame, gameResult, adjustGames, resetKuku,
+    setLook, markSeen, setName, setWear, pickChest, nudgeWear, savePlaza, takePhoto, deletePhoto, addDressTime,
+    kukuClear, startGame, gameResult, adjustGames, resetKuku,
     resetAll, resetBackup, undoReset,
     submitProof, approveProof: (id) => removePending(id, true), rejectProof: (id) => removePending(id, false),
     assetUrl, deleteProofAsset,

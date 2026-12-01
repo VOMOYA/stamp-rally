@@ -4,6 +4,7 @@
   const { element, button, art, cast, starsText, unlockSound, openAudioClock, showResult } = StampGames.common;
   const store = window.StampStore;
   const logic = window.StampLogic;
+  const audio = window.StampSound;
   const ids = ["hide", "cards", "catch", "wand", "rhythm"];
   const noTurns = "シールを はると あそべるよ";
   const format = (id, score) => id === "hide" || id === "cards" ? starsText(score) : `${score}こ`;
@@ -60,7 +61,7 @@
     const turns = todaysTurns(state);
     const slots = Math.min(11, Math.max(5, turns + (games.date === date ? games.used : 0)));
     view.dots.textContent = "● ".repeat(Math.min(slots, turns)) + "○ ".repeat(Math.max(0, slots - turns));
-    view.count.textContent = `あと ${turns}かい`;
+    view.count.textContent = `あそべる ${turns}かい`;
     for (const { id, control, record } of view.entries) {
       const score = games.best[id];
       record.textContent = `さいこう ${score == null ? "まだ" : format(id, score)}`;
@@ -76,6 +77,7 @@
     const session = active;
     active = null;
     session.controller.abort();
+    audio.setScene(null);
     session.audioClock?.close();
     session.audioClock = null;
     if (session.dialog.open) session.dialog.close();
@@ -116,10 +118,16 @@
     notice.setAttribute("role", "status");
     const start = button("stamp-game-button", "スタート", () => begin(session, id, notice));
     session.start = start;
+    const speech = element("p", "character-speech", "");
+    speech.setAttribute("role", "status");
+    speech.hidden = true;
+    session.speech = speech;
+    bar.after(speech);
     intro.append(scene, element("p", "stamp-game-instructions", game.instructions),
       element("p", "stamp-game-keys", game.keys), notice, start);
     body.append(intro);
     dialog.showModal();
+    audio.setScene(id === "rhythm" ? null : `game-${id}`);
     start.focus();
   }
 
@@ -138,7 +146,7 @@
     notice.textContent = "まってね";
     const sound = () => current.settings.sound;
     unlockSound(sound());
-    if (id === "rhythm" && sound()) session.audioClock = openAudioClock();
+    if (id === "rhythm") session.audioClock = openAudioClock();
 
     let started;
     try {
@@ -158,6 +166,8 @@
     }
 
     session.phase = "playing";
+    session.speech.textContent = audio.speak("hero", "gameStart", "いっしょに あそぼう！");
+    session.speech.hidden = false;
     void refresh();
     let outcome;
     try {
@@ -176,6 +186,12 @@
     }
     if (!outcome) return;
 
+    if (active === session) {
+      const cleared = outcome.stars >= 2;
+      if (cleared) audio.playJingle("clear", () => window.StampCelebrate.chime(true));
+      session.speech.textContent = audio.speak("hero", cleared ? "gameClear" : "gameTry",
+        cleared ? "やったね！" : "いっしょに あそべて たのしかったよ");
+    }
     const before = current.play.games.best[id];
     const update = active === session && showResult(session.body, outcome, before, (score) => format(id, score), () => close());
     let saved = false;

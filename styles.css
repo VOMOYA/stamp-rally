@@ -133,6 +133,30 @@ img { display: block; max-width: 100%; }
   background: var(--rose-deep);
 }
 .gear { width: 48px; color: var(--muted); font-size: 23px; line-height: 1; }
+.header-controls { display: flex; align-items: center; gap: 6px; }
+.header-controls #open-sound { min-width: 52px; padding-inline: 7px; white-space: nowrap; }
+.sound-controls {
+  position: fixed;
+  inset: max(64px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) auto auto;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--purple-line);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: 0 4px 18px var(--shadow-stamp);
+}
+.sound-controls:popover-open { display: flex; flex-wrap: wrap; gap: 6px; }
+.sound-controls button[aria-pressed="true"] { background: var(--purple-wash); border-color: var(--purple); }
+.guide-copy { min-width: 0; }
+.character-speech {
+  margin-block-start: 4px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: var(--purple-wash);
+  color: var(--purple-deep);
+  overflow-wrap: anywhere;
+}
 .summary {
   display: grid;
   grid-template-columns: minmax(174px, .31fr) minmax(0, 1fr);
@@ -835,6 +859,7 @@ a.celebration-skip {
   background: var(--paper);
   color: var(--ink);
 }
+.sound-volumes .field input[type="range"] { min-height: 44px; }
 .field input[type="number"] { width: 110px; }
 .field textarea { resize: vertical; }
 .field input[type="checkbox"] { width: 19px; height: 19px; accent-color: var(--purple); }

@@ -83,9 +83,14 @@
         return true;
       });
 
+      let stopMusic;
       round.message("はじまるよ　3");
       return {
         focus: pads[0],
+        resume(elapsed) {
+          stopMusic = window.StampSound.startRhythm(options.audioClock?.context, elapsed, beat, countIn, phrases.length);
+        },
+        pause() { stopMusic?.(); stopMusic = null; },
         update(at) {
           const next = Math.ceil(Math.max(0, countIn - at));
           if (next !== count) {

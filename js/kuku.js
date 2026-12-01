@@ -153,7 +153,9 @@
     const outfitName = element("span", "kuku-outfit-name");
     const reading = element("p", "kuku-reading");
     reading.setAttribute("role", "status");
-    guide.append(image, outfitName, reading);
+    const speech = element("p", "character-speech", window.StampSound.speak("hero", "kukuStart", "ククを はじめよう！"));
+    speech.setAttribute("role", "status");
+    guide.append(image, outfitName, reading, speech);
     const dots = element("div", "kuku-dots");
     dots.setAttribute("role", "img");
     const next = button("map-button kuku-primary kuku-next", "つぎへ", advance);
@@ -161,7 +163,7 @@
     host.replaceChildren(arena);
 
     round = { stage, attempt, started: performance.now(), time, progress, marks, hearts, equation,
-      operands, answer, keypad, image, outfitName, reading, dots, next };
+      operands, answer, keypad, image, outfitName, reading, speech, dots, next };
     updateOutfit();
     if (!time.hidden) {
       showTime();
@@ -248,6 +250,7 @@
     answer.classList.add("kuku-answer-near");
     shake(answer);
     reading.textContent = `おしい！ ${question.reading}`;
+    round.speech.textContent = window.StampSound.speak("hero", "kukuMiss", "おしい！ もういっかい みてみよう");
     keypad.hidden = true;
     dots.style.setProperty("--dot-columns", String(question.dan));
     dots.setAttribute("aria-label", `${question.dan}この まるが ${question.times}れつ`);
@@ -309,7 +312,7 @@
       title.textContent = `${label(stage)} クリア！`;
       if (mark) title.after(mark);
       try {
-        await ui().celebrateStamp(result.stamp);
+        await ui().celebrateStamp(result.stamp, { voiceEvent: "kukuClear", message: "クク、クリアだね！" });
       } finally {
         title.textContent = previousTitle;
         if (mark) mark.remove();
@@ -318,7 +321,7 @@
     }
     await ui().refresh();
     if (round === current) {
-      if (state.settings.sound) celebrate.chime(Boolean(result.newGem || result.newCrown));
+      window.StampSound.playJingle("clear", () => celebrate.chime(Boolean(result.newGem || result.newCrown)));
       showResult(current, result);
     }
   }
@@ -333,6 +336,7 @@
     title.tabIndex = -1;
     panel.append(title);
     if (result) {
+      panel.append(element("p", "character-speech", window.StampSound.speak("hero", "kukuClear", "クク、クリアだね！")));
       const prize = treasureLine(result, stage);
       if (result.newGem) panel.append(jewel(stage.dan));
       if (prize) panel.append(element("p", "kuku-prize", prize));

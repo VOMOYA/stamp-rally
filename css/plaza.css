@@ -1,0 +1,161 @@
+.plaza-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-block: 8px;
+}
+.plaza-field { display: grid; gap: 2px; color: var(--purple-deep); font-weight: 700; }
+.plaza-select {
+  min-height: 44px;
+  min-width: 44px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--purple-line);
+  border-radius: 9px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.plaza-stage {
+  overflow: hidden;
+  isolation: isolate;
+  position: relative;
+  width: 100%;
+  height: clamp(290px, 58svh, 590px);
+  border-radius: 16px;
+  background: var(--map-base);
+  container-type: size;
+}
+.plaza-bg { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.plaza-actor {
+  --w: max(44px, calc(min(12cqw, 20cqh) * var(--scale)));
+  --h: var(--w);
+  appearance: none;
+  position: absolute;
+  left: clamp(calc(var(--w) / 2 + 3px), var(--x), calc(100% - var(--w) / 2 - 3px));
+  top: clamp(calc(var(--h) + 4px), var(--y), calc(100% - 6px));
+  width: var(--w);
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  transform: translate(-50%, -100%);
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+}
+.plaza-actor.plaza-tall { --h: calc(var(--w) * 1.45); }
+button.plaza-actor { touch-action: none; user-select: none; cursor: grab; }
+button.plaza-actor:active { cursor: grabbing; z-index: 10001 !important; }
+button.plaza-actor > span { pointer-events: none; }
+.plaza-guide { display: block; width: 90%; margin-inline: auto; }
+.plaza-guide > img { width: 100%; display: block; filter: drop-shadow(0 2px 3px #30264077); }
+.plaza-actor-name {
+  display: none;
+  position: absolute;
+  inset: auto auto 0 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(36cqw, 11em);
+  overflow-wrap: anywhere;
+  padding: 2px 7px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--purple-deep);
+  font-size: clamp(11px, 2.3cqw, 16px);
+  font-weight: 900;
+  line-height: 1.2;
+}
+.plaza-actor[aria-pressed="true"] .plaza-actor-name,
+.plaza-actor:focus-visible .plaza-actor-name,
+.plaza-names .plaza-actor-name { display: block; }
+.plaza-actor:focus-visible { outline: 3px solid var(--purple); outline-offset: -3px; z-index: 10001 !important; }
+.plaza-notice, .plaza-help, .plaza-warning { margin-block: 8px; }
+.plaza-warning { padding: 8px 12px; border-radius: 10px; background: var(--purple-wash); color: var(--purple-deep); font-weight: 700; }
+.plaza-sleep {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  min-height: 220px;
+  margin-block: 10px;
+  padding: 18px;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at bottom, #534779, #242349);
+  color: white;
+  text-align: center;
+}
+#view-plaza .plaza-sleep { min-height: clamp(290px, 58svh, 590px); }
+.plaza-sleep h2 { margin: 0; color: inherit; }
+.plaza-moon { font-size: 42px; color: #ffdfad; line-height: 1; }
+.plaza-show {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border: none;
+  background: #211c33;
+  cursor: pointer;
+}
+.plaza-show .plaza-stage { height: 100%; border-radius: 0; }
+.plaza-show .plaza-actor > :first-child { animation: plaza-greet .5s ease-out calc(var(--pose) * .12s) both; }
+.plaza-show-close { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
+.plaza-show-summary {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--purple-deep);
+  font-weight: 900;
+  text-align: center;
+}
+@keyframes plaza-greet {
+  0%, 100% { transform: translateY(0); }
+  55% { transform: translateY(-5px) scale(1.04); }
+}
+.plaza-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 12px;
+  padding: 0;
+  list-style: none;
+}
+.plaza-photo {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--purple-line);
+  border-radius: 14px;
+  background: var(--ground);
+}
+.plaza-photo-open {
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--purple-deep);
+  font: inherit;
+}
+.plaza-photo .plaza-stage { height: auto; aspect-ratio: 1.5; border-radius: 10px; }
+.plaza-photo .plaza-actor { --w: calc(min(12cqw, 20cqh) * var(--scale)); min-height: 0; min-width: 0; }
+@media (max-width: 600px) {
+  #view-plaza .plaza-stage { height: clamp(270px, 48svh, 440px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plaza-show .plaza-actor > :first-child { animation: none; }
+}

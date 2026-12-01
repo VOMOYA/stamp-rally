@@ -246,7 +246,7 @@
     const link = albumLink("celebration-skip proof-album-link");
     copy.append(link);
     try {
-      await root.StampUI.celebrateStamp(stamp, { message });
+      await root.StampUI.celebrateStamp(stamp, { message, voiceEvent: stamp.challengeId === "test100" ? "photo" : undefined });
     } finally {
       link.remove();
     }
@@ -412,7 +412,9 @@
             send.hidden = true;
             choose.hidden = true;
             done.hidden = false;
-            message.textContent = "⏳ おうちの ひとにも みてもらおう。まっててね";
+            const waiting = "⏳ おうちの ひとにも みてもらおう。まっててね";
+            const line = test ? root.StampSound.speak("hero", "photo", "おくれたね！") : "";
+            message.textContent = line ? `${line} ${waiting}` : waiting;
             clearPreview();
             preview.replaceChildren(imageTile(challenge.icon, ""));
             done.focus();

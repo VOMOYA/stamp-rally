@@ -9,7 +9,7 @@
   //   なかま：anchors: { head: { x, y, w, r }, back: { x, y, w }, hand: { x, y, w } }
   //           x・y＝のせる点（キャラの絵の 幅・高さ に対する割合 0〜1）／w＝幅（絵の幅に対する割合）／r＝頭のかたむき（度。時計回りが＋）
   //           fit: { <アクセサリーid>: { dx, dy, s, r } }＝その子だけの直し（なくてよい）
-  //   アクセサリー：pivot: { x, y }＝アイテムの絵の中の「のせる点」（0〜1）／scale＝頭の幅に対する大きさ（あたま用だけ）
+  //   アクセサリー：pivot: { x, y }＝アイテムの絵の中の「のせる点」（0〜1）／scale＝あたま・せなかの大きさの倍率（もちものは使わない）
 
   const commonJs = typeof module === "object" && module.exports;
   const collection = commonJs ? require("./collection.js") : root.StampCollection;
@@ -25,14 +25,14 @@
 
   // アイテム1つの置き方（キャラの絵の左上が0、絵の幅・高さが1）
   //   あたま：幅＝head.w×scale。pivot を (head.x, head.y) に合わせ、pivot を中心に head.r 度回す
-  //   せなか：幅＝back.w。pivot を (back.x, back.y) に。回さない。キャラの絵より うしろ
+  //   せなか：幅＝back.w×scale。pivot を (back.x, back.y) に。回さない。キャラの絵より うしろ
   //   もちもの：幅＝hand.w。pivot を (hand.x, hand.y) に。12度 かたむける
   function placement(friend, item, fit = friend?.fit?.[item?.id]) {
     const slot = item?.slot;
     const anchor = friend?.anchors?.[slot];
     if (!anchor || !(friend.slots ?? drawOrder).includes(slot)) return null;
     const adjust = fit ?? {};
-    const width = slot === "head" ? anchor.w * (item.scale ?? 1) : anchor.w;
+    const width = slot === "hand" ? anchor.w : anchor.w * (item.scale ?? 1);  // せなかも scale で大きさを変えられる（2026-12-02）
     const turn = slot === "head" ? anchor.r ?? 0 : slot === "hand" ? HAND_TILT : 0;
     return {
       slot,
@@ -99,7 +99,8 @@
   // ---- 画面に出す部品（ブラウザだけ） ----
   const svgNs = "http://www.w3.org/2000/svg";
   const findFriend = (id) => collection.nakama.find((friend) => friend.id === id) ?? null;
-  const findItem = (id) => collection.accessories.find((item) => item.id === id) ?? null;
+  const accessories = [...collection.accessories, ...collection.gemAccessories];
+  const findItem = (id) => accessories.find((item) => item.id === id) ?? null;
 
   function emojiArt(symbol) {
     const svg = document.createElementNS(svgNs, "svg");
@@ -139,21 +140,29 @@
     return holder;
   }
 
-  function itemNode(friend, item) {
-    const place = layout(friend, item);
+  function itemNode(friend, item, nudge, embedded = false) {
+    const fit = friend.fit?.[item.id];
+    const adjusted = nudge && { ...fit, dx: (fit?.dx ?? 0) + nudge.dx,
+      dy: (fit?.dy ?? 0) + nudge.dy, s: (fit?.s ?? 1) * nudge.s };
+    const place = embedded ? placement(friend, item, adjusted || fit) : layout(friend, item, adjusted || fit);
     if (!place) return null;
-    const node = picture(item.image, item.emoji, item.ready, `nakama-item nakama-${place.slot}`);
+    const node = item.color ? document.createElement("span")
+      : picture(item.image, item.emoji, item.ready, `nakama-item nakama-${place.slot}`);
+    if (item.color) {
+      node.className = "nakama-item nakama-gem";
+      node.style.setProperty("--gem-color", item.color);
+    }
     node.dataset.item = item.id;
-    node.style.left = `${place.left}%`;
-    node.style.top = `${place.top}%`;
-    node.style.width = `${place.size}%`;
+    node.style.left = `${embedded ? place.x * 100 : place.left}%`;
+    node.style.top = `${embedded ? place.y * 100 : place.top}%`;
+    node.style.width = `${embedded ? place.width * 100 : place.size}%`;
     node.style.transformOrigin = `${place.pivot.x * 100}% ${place.pivot.y * 100}%`;
     node.style.transform = `translate(${-place.pivot.x * 100}%, ${-place.pivot.y * 100}%) rotate(${place.rotate}deg)`;
     return node;
   }
 
   // mode：color（色つき・着けている物ごと）／shadow（かげ絵）／unknown（絵がまだ：？）
-  function figure(id, { wear = {}, mode = "color" } = {}) {
+  function figure(id, { wear = {}, nudge = {}, mode = "color" } = {}) {
     const friend = findFriend(id);
     const size = friend?.size ?? [512, 512];
     const box = frameSize(size);
@@ -177,19 +186,28 @@
     body.style.left = `${frame.side / (1 + 2 * frame.side) * 100}%`;
     body.style.width = `${100 / (1 + 2 * frame.side)}%`;
     body.style.aspectRatio = `${size[0]} / ${size[1]}`;
-    stage.append(...items.filter((item) => item.slot === "back").map((item) => itemNode(friend, item)).filter(Boolean),
-      body, ...items.filter((item) => item.slot !== "back").map((item) => itemNode(friend, item)).filter(Boolean));
+    const draw = (item) => itemNode(friend, item, nudge?.[item.slot]);
+    stage.append(...items.filter((item) => item.slot === "back").map(draw).filter(Boolean),
+      body, ...items.filter((item) => item.slot !== "back").map(draw).filter(Boolean));
     return node;
   }
 
   // 同じ中身なら作り直さない（絵のちらつきを防ぐ）
   function mount(host, id, options = {}) {
-    const key = JSON.stringify([id, options.mode ?? "color", options.wear ?? {}]);
+    const key = JSON.stringify([id, options.mode ?? "color", options.wear ?? {}, options.nudge ?? {}]);
     if (host.dataset.figure === key && host.firstElementChild) return host.firstElementChild;
     host.dataset.figure = key;
     const node = figure(id, options);
     host.replaceChildren(node);
     return node;
+  }
+
+  function mountGuideHat(host, itemId, nudge) {
+    const key = JSON.stringify([itemId, nudge]);
+    if (host.dataset.guideHat === key) return;
+    host.dataset.guideHat = key;
+    const item = findItem(itemId);
+    host.replaceChildren(...(item?.slot === "head" ? [itemNode(collection.guideKitten, item, nudge, true)] : []));
   }
 
   // 押すと「ぷにっ」とへこむ
@@ -204,5 +222,5 @@
     return node;
   }
 
-  root.StampNakamaFigure = Object.freeze({ ...api, figure, nakamaFigure: figure, mount, poke });
+  root.StampNakamaFigure = Object.freeze({ ...api, figure, nakamaFigure: figure, mount, mountGuideHat, poke });
 })(globalThis);

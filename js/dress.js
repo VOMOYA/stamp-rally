@@ -7,6 +7,7 @@
   const logic = window.StampLogic;
   const store = window.StampStore;
   const celebrate = window.StampCelebrate;
+  const audio = window.StampSound;
   const figures = window.StampNakamaFigure;
   const namePad = window.StampNamePad;
   const sections = { zukan: "ずかん", outfit: "ふく", treasure: "たからもの" };
@@ -19,8 +20,8 @@
   let wearSlot = "head";
   let notice = "";
   let sparkle = false;
-  let boxesShown = false;
   let welcomeShown = false;
+  let spinId;
   let dialog;
   let current;
   let mount;
@@ -33,7 +34,12 @@
   const owned = () => logic.ownedNakama(total(), seen());
   const name = (id) => logic.displayName(id, current.play, current.settings);
   const wearOf = (id) => logic.equippedWear(id, total(), current.play);
-  const walking = () => logic.equippedLook(total(), current.play).buddy;
+  const nudgesOf = (id) => logic.equippedNudges(id, total(), current.play);
+  const bondOf = (id) => logic.bondLevel(id, current.stamps, seen());
+  const viewingBonds = new Set();
+  const markedName = (id) => name(id) + (bondOf(id).kira ? " ★" : "");
+  const walking = (kind = "buddy") => logic.equippedLook(total(), current.play)[kind];
+  const walkKind = (friend) => friend.kind === "girl" ? "friend" : "buddy";
 
   function guide(outfit) {
     const img = ui().element("img", "dress-guide");
@@ -41,19 +47,29 @@
     img.width = 628;
     img.height = 900;
     collection.outfitImage(img, outfit);
-    return img;
+    const art = ui().element("span", "guide-art");
+    const hat = ui().element("span", "guide-hat");
+    figures.mountGuideHat(hat, wearOf("kitten").head, nudgesOf("kitten").head);
+    art.append(img, hat);
+    return art;
   }
 
   function friendFigure(id, mode = "color", className = "") {
     const host = ui().element("span", `nakama-host ${className}`.trim());
     host.setAttribute("aria-hidden", "true");
-    figures.mount(host, id, { mode, wear: mode === "color" ? wearOf(id) : {} });
+    figures.mount(host, id, { mode, wear: mode === "color" ? wearOf(id) : {}, nudge: mode === "color" ? nudgesOf(id) : {} });
     return host;
   }
 
   function accessoryArt(item) {
     const art = ui().element("span", "accessory-art", item.emoji);
     art.setAttribute("aria-hidden", "true");
+    if (item.color) {
+      art.textContent = "";
+      const gem = ui().element("span", "nakama-gem");
+      gem.style.setProperty("--gem-color", item.color);
+      art.append(gem);
+    }
     if (item.ready) {
       const img = ui().element("img");
       img.alt = "";
@@ -77,18 +93,23 @@
   async function run(task, success, focusKey, failure = "うまく いかなかったよ。もういちど ためしてね") {
     if (busy) return false;
     const session = visit;
+    const before = new Set(seen().filter((id) => id.startsWith("match:")));
     const sound = current.settings.sound;
     if (sound) celebrate.unlockAudio();
     busy = true;
     try {
       if (!await task()) return false;
       if (session === visit) {
-        notice = success;
+        notice = typeof success === "function" ? success() : success;
         sparkle = true;
         if (sound) celebrate.chime(false);
       }
       await ui().refresh();
-      if (session === visit && focusKey) redraw(focusKey);
+      if (session === visit && seen().some((id) => id.startsWith("match:") && !before.has(id))) {
+        notice = "✨ おそろいに なったよ！";
+        redraw(focusKey);
+      }
+      else if (session === visit && focusKey) redraw(focusKey);
       return true;
     } catch {
       if (session === visit) {
@@ -102,19 +123,21 @@
   }
 
   function equip(kind, id, label, focusKey) {
+    if (["outfit", "effect"].includes(kind) && window.StampDressTime.status().resting) return Promise.resolve(false);
     const message = kind === "outfit" ? `${label}に へんしん！`
-      : kind === "buddy" && id !== "none" ? `${label}と いっしょに いくよ！` : label;
-    return run(() => store.setLook({ [kind]: id }), message, focusKey, "きせかえが できなかったよ。もういちど ためしてね");
+      : (kind === "buddy" || kind === "friend") && id !== "none" ? `${label}と いっしょに いくよ！` : label;
+    const success = kind === "friend" && id !== "none" ? () => audio.speak(id, "walk", "いっしょに あるこう！") : message;
+    return run(() => store.setLook({ [kind]: id }), success, focusKey, "きせかえが できなかったよ。もういちど ためしてね");
   }
 
   function openName(id) {
     const friend = logic.findNakama(id);
     const given = logic.givenName(id, current.play, current.settings);
     const art = id === "guide" ? guide(logic.equippedLook(total(), current.play).outfit)
-      : figures.figure(id, { wear: wearOf(id) });
+      : figures.figure(id, { wear: wearOf(id), nudge: nudgesOf(id) });
     return namePad.open({
       who: id === "guide" ? "まほうしょうじょ" : friend?.species ?? "",
-      current: logic.validName(given) ? given : "",
+      current: logic.validName(given) ? given : friend?.kind === "girl" ? friend.name : "",
       suggestions: friend?.names ?? [],
       art,
       onSave: async (value) => {
@@ -127,41 +150,34 @@
   }
 
   // ---- ずかん ----
-  function seriesView(info, members, state) {
+  function seriesView(info, members) {
     const { element, button } = ui();
     const mine = owned();
-    const next = logic.nextNakama(total(), seen());
     const waiting = logic.waitingNakama(total(), seen());
-    const block = element("section", "zukan-series");
-    const have = members.filter((friend) => mine.includes(friend)).length;
+    const block = element("section", `zukan-series zukan-${info.id}`);
     const heading = element("h2", "", `${info.emoji} ${info.name}`);
-    heading.append(element("span", "zukan-count", ` ${have} / ${members.length}${have === members.length ? " ✓" : ""}`));
     const cards = element("ul", "zukan-cards");
     for (const friend of members) {
       const item = element("li");
-      const crown = friend.kind === "girl" ? "👑 " : "";
       if (mine.includes(friend)) {
         const card = button("zukan-card", undefined, () => {
           focusId = friend.id;
-          notice = "";
+          if (bondOf(friend.id).level >= 3) spinId = friend.id;
+          notice = audio.speak(friend.id, "tap", friend.hello);
           redraw(`card-${friend.id}`);
         });
         card.dataset.dressKey = `card-${friend.id}`;
         card.setAttribute("aria-pressed", String(focusId === friend.id));
-        card.append(friendFigure(friend.id), element("strong", "", crown + name(friend.id)));
-        if (walking() === friend.id) card.append(element("span", "zukan-tag", "いっしょ"));
+        const bond = bondOf(friend.id);
+        card.classList.toggle("is-kira", bond.kira);
+        card.append(friendFigure(friend.id), element("strong", "", markedName(friend.id)), bondHearts(bond));
+        if (walking(walkKind(friend)) === friend.id) card.append(element("span", "zukan-tag", "いっしょ"));
         if (friend.always) card.append(element("span", "zukan-tag", "いつも いっしょ"));
         item.append(card);
       } else {
         const card = element("div", "zukan-card is-locked");
-        const isNext = next?.id === friend.id;
-        const isWaiting = waiting.includes(friend);
-        card.append(friendFigure(friend.id, friend.ready ? "shadow" : "unknown"));
-        if (isWaiting) card.append(element("span", "zukan-hint", "いま こっちに むかっているよ"));
-        else if (isNext) {
-          card.classList.add("is-next");
-          card.append(element("span", "zukan-hint", friend.hint ?? ""), element("strong", "zukan-left", `あと ${next.remaining}こ`));
-        } else if (crown) card.append(element("span", "zukan-hint", "👑"));
+        card.append(friendFigure(friend.id, "shadow"),
+          element("span", "zukan-hint", waiting.includes(friend) ? "まっているよ" : "まだ ひみつ"));
         item.append(card);
       }
       cards.append(item);
@@ -170,33 +186,11 @@
     return block;
   }
 
-  function zukanList(state) {
-    const { element } = ui();
-    const list = element("div", "zukan-list");
-    const mine = owned();
-    const next = logic.nextNakama(total(), seen());
-    const waiting = logic.waitingNakama(total(), seen());
-    const doors = [];
+  function zukanList() {
+    const list = ui().element("div", "zukan-list");
     for (const info of collection.series) {
-      if (info.hidden) continue;   // とくべつな なかまは、来るまで 枠も出さない
-      const members = collection.nakama.filter((friend) => friend.series === info.id)
-        .sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
-      const open = info.id === "start" || members.some((friend) =>
-        mine.includes(friend) || friend.id === next?.id || waiting.includes(friend));
-      if (open && members.length) list.append(seriesView(info, members, state));
-      else doors.push(info);
-    }
-    if (doors.length) {
-      const block = element("section", "zukan-series zukan-doors");
-      block.append(element("h2", "", "🗝️ つぎの たび"));
-      const row = element("ul", "zukan-cards");
-      for (const info of doors) {
-        const door = element("li", "zukan-door");
-        door.append(element("span", "zukan-door-emoji", info.emoji), element("span", "", "まだ ひみつ"));
-        row.append(door);
-      }
-      block.append(row);
-      list.append(block);
+      const members = collection.nakama.filter((friend) => friend.series === info.id);
+      list.append(seriesView(info, members));
     }
     return list;
   }
@@ -204,10 +198,20 @@
   function zukanDetail(id) {
     const { element, button } = ui();
     const friend = logic.findNakama(id);
-    const info = collection.series.find((entry) => entry.id === friend.series);
     const card = element("section", "dress-preview zukan-detail");
+    const bond = bondOf(id);
+    card.classList.toggle("is-kira", bond.kira);
+    const marker = `bond:${id}:${bond.level}`;
+    if (bond.level > 1 && !seen().includes(marker) && !viewingBonds.has(marker)) {
+      viewingBonds.add(marker);
+      void store.markSeen([marker]).catch(() => {}).finally(() => viewingBonds.delete(marker));
+    }
     const art = friendFigure(id, "color", "zukan-big");
     figures.poke(art.firstElementChild);
+    if (spinId === id) {
+      art.classList.add("zukan-spin");
+      spinId = null;
+    }
     art.removeAttribute("aria-hidden");
     art.setAttribute("role", "img");
     art.setAttribute("aria-label", name(id));
@@ -215,23 +219,29 @@
     const rename = button("map-button zukan-rename", "✏", () => openName(id));
     rename.setAttribute("aria-label", "なまえを かえる");
     rename.dataset.dressKey = "rename";
-    nameRow.append(element("strong", "", name(id)), rename);
-    card.append(art, nameRow, element("p", "zukan-species", `${friend.species}・${info?.short ?? ""}`));
-    if (friend.hello) card.append(element("p", "zukan-hello", `「${friend.hello}」`));
-    const status = element("p", "dress-notice", notice);
+    nameRow.append(element("strong", "", markedName(id)), rename);
+    card.append(art, nameRow, element("p", "zukan-species", friend.species));
+    if (friend.partner) card.append(element("p", "zukan-species", `あいぼう　${name(friend.partner)}`));
+    card.append(bondHearts(bond));
+    if (friend.always) card.append(element("p", "zukan-detail-line", `いっしょに すごした ひ　${bond.count}にち`));
+    if (bond.level >= 2 && friend.like) card.append(element("p", "zukan-detail-line", `すきなもの　${friend.like}`));
+    if (bond.level >= 3 && friend.secret) card.append(element("p", "zukan-detail-line", `ひみつ　${friend.secret}`));
+    const status = element("p", "dress-notice character-speech", notice);
+    status.hidden = !notice;
     status.setAttribute("role", "status");
     card.append(status);
     const actions = element("div", "zukan-actions");
     if (friend.always) actions.append(element("span", "zukan-tag", "いつも いっしょ"));
-    else if (friend.kind === "creature") {
-      const together = walking() === id;
-      const walk = button(`map-button zukan-walk${together ? " is-on" : ""}`, together ? "✓ いっしょに いるよ" : "🐾 いっしょに いく",
-        () => equip("buddy", together ? "none" : id, together ? "つれて いかないよ" : name(id), "walk"));
+    else {
+      const kind = walkKind(friend);
+      const together = walking(kind) === id;
+      const walk = button(`map-button zukan-walk${together ? " is-on" : ""}`, "🐾 いっしょに あるく",
+        () => equip(kind, together ? "none" : id, together ? "マップで また あおうね" : name(id), "walk"));
       walk.setAttribute("aria-pressed", String(together));
       walk.dataset.dressKey = "walk";
       actions.append(walk);
     }
-    if (!friend.always) {
+    {
       const dress = button("map-button", "🎀 おめかし", () => {
         wearId = id;
         wearSlot = friend.slots[0] === "head" ? "head" : friend.slots[0];
@@ -248,6 +258,12 @@
     return card;
   }
 
+  function bondHearts({ level, name }) {
+    const hearts = ui().element("span", "bond-hearts", "♥".repeat(level) + "♡".repeat(collection.bondSteps.length - level));
+    hearts.setAttribute("aria-label", `${name}　ハート ${level}こ`);
+    return hearts;
+  }
+
   // ---- おめかし ----
   function wearView(id) {
     const { element, button } = ui();
@@ -262,9 +278,13 @@
       art.append(flash);
       sparkle = false;
     }
-    const status = element("p", "dress-notice", notice);
+    const status = element("p", "dress-notice character-speech", notice);
+    status.hidden = !notice;
     status.setAttribute("role", "status");
     preview.append(art, element("strong", "zukan-name", name(id)), status);
+    if (logic.matchingStyle(total(), current.play)?.wearers.includes(id)) {
+      preview.append(element("span", "match-ribbon", "✨ おそろい"));
+    }
 
     const panel = element("section", "dress-panel");
     const head = element("div", "wear-head");
@@ -279,7 +299,7 @@
     const tabs = element("div", "dress-nav wear-slots");
     tabs.setAttribute("role", "group");
     tabs.setAttribute("aria-label", "つける ばしょ");
-    for (const slot of friend.slots) {
+    for (const slot of friend.always ? ["head"] : friend.slots) {
       const tab = button("map-button", collection.slotNames[slot], () => {
         wearSlot = slot;
         notice = "";
@@ -290,10 +310,12 @@
       tabs.append(tab);
     }
     const mine = new Set(logic.ownedAccessories(total(), current.play).map((item) => item.id));
+    const polished = logic.polishedAccessories(current.stamps, current.play);
     const tiles = element("ul", "dress-tiles wear-tiles");
-    for (const item of collection.accessories.filter((entry) => entry.slot === wearSlot)) {
+    const accessories = [...collection.accessories, ...collection.gemAccessories];
+    for (const item of accessories.filter((entry) => entry.slot === wearSlot)) {
       const has = mine.has(item.id);
-      // がんばりメダル・シリーズ完成の物は、持つまで出さない（予告しない）
+      // がんばりメダルの物は、持つまで出さない（予告しない）
       if (!has && item.from.type !== "chest") continue;
       const entry = element("li");
       const key = `acc-${item.id}`;
@@ -304,12 +326,15 @@
           redraw(key);
           return;
         }
-        if (!on) void run(() => store.setWear(id, wearSlot, item.id), `${item.name}を つけたよ！`, key);
+        const line = `${item.name}を つけたよ！`;
+        if (!on) void run(() => store.setWear(id, wearSlot, item.id),
+          friend.kind === "girl" ? () => audio.speak(id, "wear", line) : line, key);
       });
       control.dataset.dressKey = key;
       const image = element("span", "dress-tile-image");
       if (has) {
         image.append(accessoryArt(item));
+        if (polished.has(item.id)) image.classList.add("accessory-shine");
         control.setAttribute("aria-pressed", String(on));
         control.append(image, element("strong", "", item.name));
         if (on) control.append(element("span", "dress-detail", "✓ つけてる"));
@@ -328,7 +353,37 @@
     none.dataset.dressKey = "none";
     none.setAttribute("aria-pressed", String(!worn[wearSlot]));
     panel.append(head, tabs, tiles, none);
+    if (worn[wearSlot]) panel.append(nudgeControls(id, wearSlot));
     return [preview, panel];
+  }
+
+  function nudgeControls(id, slot) {
+    const { element, button } = ui();
+    const box = element("details", "wear-nudges");
+    const title = element("summary", "", "ちょっと なおす");
+    const controls = element("div", "dress-nav");
+    if (mount.querySelector(".wear-nudges")?.open) box.open = true;
+    const steps = [
+      ["←", "ひだり", -0.02, 0, 0], ["→", "みぎ", 0.02, 0, 0],
+      ["↑", "うえ", 0, -0.02, 0], ["↓", "した", 0, 0.02, 0],
+      ["＋", "おおきく", 0, 0, 0.05], ["−", "ちいさく", 0, 0, -0.05],
+      ["もとに もどす", "もとに もどす", 0, 0, 0],
+    ];
+    for (const [text, label, dx, dy, size] of steps) {
+      const key = "nudge-" + label;
+      const control = button("map-button", text, () => {
+        const old = nudgesOf(id)[slot] ?? { dx: 0, dy: 0, s: 1 };
+        const within = (value, min, max) => Math.max(min, Math.min(max, Number(value.toFixed(2))));
+        const next = dx || dy || size ? { dx: within(old.dx + dx, -0.08, 0.08),
+          dy: within(old.dy + dy, -0.08, 0.08), s: within(old.s + size, 0.8, 1.25) } : { dx: 0, dy: 0, s: 1 };
+        void run(() => store.nudgeWear(id, slot, next), "", key);
+      });
+      control.setAttribute("aria-label", label);
+      control.dataset.dressKey = key;
+      controls.append(control);
+    }
+    box.append(title, controls);
+    return box;
   }
 
   // ---- ふく・たからもの（いままでの きせかえ） ----
@@ -349,12 +404,16 @@
     figure.append(effect, guide(look.outfit));
     artwork.append(figure);
     if (look.buddy !== "none") artwork.append(friendFigure(look.buddy, "color", "dress-buddy"));
+    if (look.friend !== "none") artwork.append(friendFigure(look.friend, "color", "dress-friend"));
+    const matching = logic.matchingStyle(total(), current.play);
+    if (matching) artwork.classList.add("is-matching");
     const outfit = collection.outfits.find(({ id }) => id === look.outfit);
     const status = element("p", "dress-notice", notice);
     status.setAttribute("role", "status");
     const rename = button("map-button", `✏ ${logic.givenName("guide", current.play, current.settings) || "まほうしょうじょ"}の なまえ`, () => openName("guide"));
     rename.dataset.dressKey = "guide-name";
-    preview.append(artwork, element("p", "dress-outfit-name", outfit.name), rename, status);
+    preview.append(artwork, element("p", "dress-outfit-name", outfit.name),
+      ...(matching ? [element("span", "match-ribbon", "✨ おそろい")] : []), rename, status);
     return preview;
   }
 
@@ -396,8 +455,8 @@
     return list;
   }
 
-  function treasurePanel(treasure, available, look) {
-    const { element } = ui();
+  function treasurePanel(treasure) {
+    const { element, button, kidDate } = ui();
     const panel = element("div");
     const gems = element("ul", "gem-list");
     for (const { dan, color } of collection.gems) {
@@ -409,9 +468,51 @@
     panel.append(element("h2", "", `ほうせき ${treasure.gems.length} / 9`), gems,
       element("p", "treasure-crowns", `👑 はやさの おうかん ${treasure.crowns.length}こ`));
     if (treasure.master) panel.append(element("p", "treasure-crowns", "🏅 ククマスター"));
-    panel.append(element("h2", "", "まほうの エフェクト"),
-      choices("effect", [{ id: "none", name: "なし" }, ...collection.effects], available.effect, look.effect, treasure));
+    const letters = element("ul", "letter-list");
+    for (const letter of Object.values(current.play.letters).sort((a, b) => b.id.localeCompare(a.id))) {
+      const row = element("li");
+      const read = button("map-button", `✉ ${kidDate(letter.id)}　${name(letter.from)}`, () => {
+        openLetter(letter, read);
+      });
+      read.dataset.dressKey = "letter-" + letter.id;
+      row.append(read);
+      letters.append(row);
+    }
+    panel.append(element("h2", "", "おてがみ ばこ"),
+      letters.childElementCount ? letters : element("p", "", "ここに おてがみが ならぶよ"));
+    const matched = collection.outfits.filter(({ set }) => seen().includes("match:" + set));
+    panel.append(element("h2", "", "おそろい ずかん"));
+    const matches = element("ul", "matches-list");
+    for (const item of matched) matches.append(element("li", "match-ribbon", "✨ " + item.name));
+    panel.append(matched.length ? matches : element("p", "", "おそろいが ここに ならぶよ"));
     return panel;
+  }
+
+  function letterContents(letter) {
+    const { element } = ui();
+    const page = element("div", "letter-paper");
+    page.append(friendFigure(letter.from, "color", "letter-sender"),
+      element("p", "", letter.text), element("strong", "", name(letter.from) + "より"));
+    return page;
+  }
+
+  function openLetter(letter, trigger) {
+    if (document.querySelector("dialog[open]")) return;
+    const { element, button } = ui();
+    const popup = element("dialog", "delivery-dialog");
+    popup.setAttribute("aria-label", "おてがみ");
+    popup.append(letterContents(letter), button("map-button", "とじる", () => popup.close()));
+    popup.addEventListener("close", () => {
+      popup.remove();
+      if (dialog === popup) dialog = null;
+      const key = trigger.dataset.dressKey;
+      if (mount) [...mount.querySelectorAll("[data-dress-key]")].find((node) => node.dataset.dressKey === key)?.focus();
+    }, { once: true });
+    dialog = popup;
+    document.body.append(popup);
+    popup.showModal();
+    audio?.speak?.(letter.from, "tap");
+    void store.markSeen(["letter:" + letter.id]).then(() => popup.open && ui().refresh()).catch(() => {});
   }
 
   // ---- はじめの案内（welcome:2） ----
@@ -431,10 +532,13 @@
     const title = element("h2", "", `${friends.map(({ species }) => species).join("・")}が あいに きたよ！`);
     title.id = "welcome-title";
     const list = element("ul", "delivery-boxes");
+    const lines = [];
     for (const friend of friends) {
+      const line = audio.select(friend.id, "hello", friend.hello);
+      lines.push(line);
       const box = element("li", "delivery-box");
       box.append(friendFigure(friend.id, "color", "delivery-figure"), element("strong", "", friend.species),
-        element("span", "zukan-hello", `「${friend.hello}」`));
+        element("span", "zukan-hello", `「${line.text}」`));
       list.append(box);
     }
     const close = button("adult-primary welcome-close", "ずかんを みる", () => popup.close());
@@ -452,12 +556,13 @@
     }, { once: true });
     document.body.append(popup);
     popup.showModal();
+    audio.voice(...lines);
     close.focus();
   }
 
   // ---- プレゼント（とどいた もの） ----
   function goDressUp(item) {
-    const walker = walking();
+    const walker = walking("friend") !== "none" ? walking("friend") : walking();
     const target = walker !== "none" ? walker
       : owned().find((friend) => !friend.always && friend.kind === "creature")?.id;
     if (!target) return;
@@ -472,35 +577,51 @@
     const controls = element("div", "delivery-actions");
     let art;
     let label;
-    let line = "";
     if (item.kind === "nakama") {
-      art = friendFigure(item.nakama, "color", "delivery-figure is-arriving");
-      const friend = logic.findNakama(item.nakama);
-      label = `${friend.species}が なかまに なったよ！`;
-      if (friend.hello) line = `${friend.species}「${friend.hello}」`;
+      const girl = logic.findNakama(item.nakama);
+      const partner = logic.findNakama(item.partner);
+      const pair = element("div", "delivery-pair");
+      pair.append(friendFigure(girl.id, "color", "delivery-figure is-arriving"),
+        friendFigure(partner.id, "color", "delivery-figure is-arriving"));
+      label = `${name(girl.id)}と ${name(partner.id)}が ともだちに なったよ！`;
+      const lines = [audio.select("hero", "friend", "あたらしい ともだちが きたよ！"),
+        audio.select(girl.id, "hello", girl.hello), audio.select(partner.id, "hello", partner.hello)];
+      audio.voice(...lines);
       const message = element("strong", "", label);
-      controls.append(button("map-button", "✏ なまえを つける", async () => {
-        const decided = await openName(item.nakama);
-        if (decided && session === visit) message.textContent = `「${decided}」に きまり！`;
+      const speech = element("div", "delivery-speech");
+      const speakers = ["", name(girl.id), name(partner.id)];
+      speech.append(...lines.map(({ text }, index) => element("p", "character-speech",
+        speakers[index] ? `${speakers[index]}「${text}」` : text)));
+      controls.append(button("map-button", "✏ なまえを かえる", async () => {
+        const decided = await openName(girl.id);
+        if (decided && session === visit) message.textContent = `${decided}と ${name(partner.id)}が ともだちに なったよ！`;
       }));
-      if (friend.kind === "creature") {
-        controls.append(button("map-button", "🐾 いっしょに いく", async () => {
-          if (await equip("buddy", item.nakama, name(item.nakama))) {
-            popup.close();
-            location.hash = "today";
-          }
-        }));
-      }
+      controls.append(button("map-button", "🐾 いっしょに あるく", async () => {
+        if (await run(() => store.setLook({ friend: girl.id }), "")) {
+          popup.close();
+          ui().walkToday(girl.id);
+        }
+      }));
       controls.append(button("map-button", "あとで", () => {
         controls.hidden = true;
         (popup.querySelector(".delivery-open:enabled") ?? popup.querySelector(".delivery-close")).focus();
       }));
-      box.replaceChildren(art, message, ...(line ? [element("span", "zukan-hello", line)] : []), controls);
+      box.replaceChildren(pair, message, speech, controls);
       return;
     }
-    if (item.kind === "chest" || item.kind === "series") {
-      art = accessoryArt(logic.findAccessory(item.accessory) ?? { emoji: item.emoji });
-      label = item.kind === "series" ? `${item.name}が とどいたよ！ みんな そろったね` : `${item.name}が でてきたよ！`;
+    let line = "";
+    if (item.kind === "letter") {
+      audio?.speak?.(item.letter.from, "tap");
+      box.replaceChildren(letterContents(item.letter));
+      return;
+    }
+    if (item.kind === "chest" || item.kind === "medal") {
+      const accessory = logic.findAccessory(item.accessory);
+      art = accessory ? accessoryArt(accessory) : element("span", "delivery-emoji", item.emoji);
+      label = item.kind === "chest" ? `${item.name}が でてきたよ！`
+        : `${item.medal.icon} ${item.name}　${item.medal.step}かいの メダル`;
+      if (item.kind === "medal" && accessory) label += `　${accessory.name}も とどいたよ！`;
+      if (item.kind === "chest") line = audio.speak("hero", "present", "たからばこを あけたよ！");
       if (item.accessory) {
         controls.append(button("map-button", "🎀 おめかし する", () => {
           goDressUp(item);
@@ -512,14 +633,22 @@
     } else {
       art = item.kind === "outfit" ? guide(item.id) : element("span", "delivery-emoji", item.emoji);
       label = `${item.name}が とどいたよ！`;
-      if (item.kind !== "gem") {
+      if (item.kind === "outfit") line = audio.speak("hero", "outfit", "あたらしい ふくが とどいたよ！");
+      if (["outfit", "effect"].includes(item.kind)) {
         const kind = item.kind;
         const choose = button("map-button", kind === "outfit" ? "きる" : "つける", async () => {
+          if (window.StampDressTime.status().resting) {
+            wait.textContent = "また あしたね";
+            return;
+          }
           choose.disabled = true;
           await equip(kind, item.effect ?? item.id, item.name);
           choose.disabled = false;
         });
+        const wait = element("p", "chest-choice-note");
+        wait.setAttribute("role", "status");
         controls.append(choose);
+        controls.append(wait);
       }
     }
     controls.append(button("map-button", "あとで", () => {
@@ -527,13 +656,53 @@
       (popup.querySelector(".delivery-open:enabled") ?? popup.querySelector(".delivery-close")).focus();
     }));
     const message = element("strong", "", label);
-    box.replaceChildren(art, message, controls);
+    box.replaceChildren(art, message, ...(line ? [element("p", "character-speech", line)] : []), controls);
+  }
+
+  function chooseChest(box, item, popup, session, close) {
+    const { element, button } = ui();
+    const options = logic.chestOptions(item.number, total(), current.play);
+    if (!options.length) {
+      box.replaceChildren(element("p", "", "たからばこを たしかめてね"));
+      return;
+    }
+    const optionsList = element("div", "chest-options");
+    const status = element("p", "chest-choice-note");
+    status.setAttribute("role", "status");
+    const controls = options.map((accessory) => {
+      const pick = button("chest-pick", undefined, async () => {
+        for (const control of controls) control.disabled = true;
+        try {
+          if (!await store.pickChest(item.number, accessory.id)) {
+            await ui().refresh();
+            if (session === visit && popup.open) chooseChest(box, item, popup, session, close);
+            return;
+          }
+          if (session !== visit || !popup.open) return;
+          audio.playJingle("present", () => celebrate.chime(false));
+          openedBox(box, { ...item, accessory: accessory.id, name: accessory.name }, popup, session);
+          (box.querySelector(".delivery-actions button") ?? close).focus();
+          await ui().refresh();
+        } catch {
+          status.textContent = "えらんだ ものを のこせなかったよ";
+          for (const control of controls) control.disabled = false;
+        }
+      });
+      pick.dataset.chestPick = accessory.id;
+      pick.append(accessoryArt(accessory), element("strong", "", accessory.name), element("span", "", "これに する"));
+      return pick;
+    });
+    optionsList.append(...controls);
+    box.classList.add("is-chest-choice");
+    box.replaceChildren(element("strong", "", options.length === 2 ? "どっちを さきに もらう？" : "これが はいっていたよ！"),
+      optionsList, ...(options.length === 2 ? [element("p", "chest-choice-note", "もうひとつは つぎの はこで えらべるよ")] : []),
+      status, button("map-button", "あとで", () => popup.close()));
+    controls[0].focus();
   }
 
   function showBoxes(deliveries) {
-    if (boxesShown || !deliveries.length || document.querySelector("dialog[open]")) return;
+    if (!deliveries.length || document.querySelector("dialog[open]")) return;
     const { element, button } = ui();
-    boxesShown = true;
     const session = visit;
     const popup = element("dialog", "delivery-dialog");
     popup.lang = "ja";
@@ -553,13 +722,19 @@
       shownUpTo += batch.length;
       boxes.replaceChildren(...batch.map((item) => {
         const box = element("li", "delivery-box");
-        const open = button("delivery-open", "🎁 あける", async () => {
+        box.dataset.delivery = item.id;
+        const open = button("delivery-open", item.kind === "letter" ? "✉ よむ" : "🎁 あける", async () => {
           open.disabled = true;
           if (current.settings.sound) celebrate.unlockAudio();
+          if (item.kind === "chest") {
+            chooseChest(box, item, popup, session, close);
+            return;
+          }
           try {
             if (!await store.markSeen(item.seen ?? [item.id])) throw new Error("Delivery unavailable");
-            if (session !== visit) return;
-            if (current.settings.sound) celebrate.chime(item.kind === "nakama");
+            if (session !== visit || !popup.open) return;
+            if (item.kind !== "letter") audio.playJingle(item.kind === "nakama" ? "friend" : "present",
+              () => celebrate.chime(item.kind === "nakama"));
             openedBox(box, item, popup, session);
             (box.querySelector(".delivery-actions button") ?? close).focus();
             await ui().refresh();
@@ -570,7 +745,10 @@
             }
           }
         });
-        box.append(open);
+        const label = item.kind === "chest" ? "たからばこ"
+          : item.kind === "medal" ? "がんばり メダル"
+          : item.kind === "nakama" ? "あたらしい ともだち" : item.name;
+        box.append(element("span", "delivery-label", label), open);
         return box;
       }));
       more.replaceChildren();
@@ -602,8 +780,12 @@
     const look = logic.equippedLook(total(), state.play);
     const treasure = logic.kukuTreasures(state.play.kuku);
     const mine = owned();
-    if (!mine.some((friend) => friend.id === focusId)) focusId = look.buddy !== "none" ? look.buddy : "kitten";
-    if (wearId && !mine.some((friend) => friend.id === wearId && !friend.always)) wearId = null;
+    if (!mine.some((friend) => friend.id === focusId)) {
+      focusId = look.friend !== "none" ? look.friend
+        : mine.find(({ kind }) => kind === "girl")?.id ?? (look.buddy !== "none" ? look.buddy : "kitten");
+    }
+    if (wearId && !mine.some((friend) => friend.id === wearId)) wearId = null;
+    const time = ui().trackDress();
     const focused = el.contains(document.activeElement) ? document.activeElement.dataset.dressKey : null;
     const bar = element("div", "dress-bar");
     const nav = element("div", "dress-nav");
@@ -620,33 +802,64 @@
       tab.setAttribute("aria-pressed", String(selected === id));
       nav.append(tab);
     }
-    bar.append(nav, element("p", "view-total", `★ ぜんぶで ${total()}こ`));
+    const deliveries = logic.newDeliveries(total(), state.play, state.stamps);
+    const firstChest = deliveries.find(({ kind }) => kind === "chest");
+    const visible = deliveries.filter((item) => item.kind !== "chest" || item === firstChest);
+    bar.append(nav);
+    if (deliveries.length && state.play.seen.includes("welcome:2")) {
+      const presents = button("map-button", "🎁 おとどけもの", () => showBoxes(visible));
+      presents.dataset.dressKey = "deliveries";
+      bar.append(presents);
+    }
+    const plaza = element("a", "map-button", "ひろば");
+    plaza.href = "#plaza";
+    bar.append(plaza);
+    bar.append(element("p", "view-total", `★ ぜんぶで ${total()}こ`));
     const layout = element("div", "dress-layout");
-    if (selected === "zukan") {
+    if (timed() && time.resting) {
+      const back = button("map-button", "ずかんを みる", () => {
+        selected = "zukan";
+        wearId = null;
+        redraw("zukan");
+      });
+      const night = window.StampPlaza.sleepPanel();
+      night.lastElementChild.replaceWith(back);
+      layout.classList.add("dress-single");
+      layout.append(night);
+    } else if (selected === "zukan") {
       if (wearId) layout.append(...wearView(wearId));
       else {
         layout.classList.add("zukan-layout");
-        layout.append(zukanDetail(focusId), zukanList(state));
+        layout.append(zukanDetail(focusId), zukanList());
       }
     } else {
       const panel = element("section", "dress-panel");
-      if (selected === "treasure") panel.append(treasurePanel(treasure, available, look));
+      if (selected === "treasure") {
+        panel.append(treasurePanel(treasure));
+        layout.classList.add("dress-single");
+        layout.append(panel);
+      }
       else {
         panel.append(element("h2", "", sections[selected]),
-          choices("outfit", collection.outfits, available.outfit, look.outfit, treasure));
+          choices("outfit", collection.outfits, available.outfit, look.outfit, treasure),
+          element("h2", "", "まほうの エフェクト"),
+          choices("effect", [{ id: "none", name: "なし" }, ...collection.effects], available.effect, look.effect, treasure));
+        layout.append(outfitPreview(look), panel);
       }
-      layout.append(outfitPreview(look), panel);
     }
-    el.replaceChildren(bar, layout);
+    const warning = element("p", "plaza-warning", "もうすぐ なかまが おやすみ するよ");
+    warning.setAttribute("role", "status");
+    warning.hidden = !(timed() && time.warning);
+    el.replaceChildren(bar, warning, layout);
     if (focused) [...el.querySelectorAll("[data-dress-key]")].find((control) =>
       control.dataset.dressKey === focused)?.focus({ preventScroll: true });
     if (!state.play.seen.includes("welcome:2")) showWelcome(logic.welcomeNakama(state.play));
-    else showBoxes(logic.newDeliveries(total(), state.play));
   }
+
+  const timed = () => selected === "outfit" ? "outfit" : wearId && "wear:" + wearId;
 
   function leave() {
     visit += 1;
-    boxesShown = false;
     welcomeShown = false;
     notice = "";
     sparkle = false;
@@ -655,5 +868,5 @@
     if (dialog?.open) dialog.close();
   }
 
-  window.StampViews.dress = { render, leave };
+  window.StampViews.dress = { render, leave, timed };
 })();

@@ -13,7 +13,8 @@
       // いっしょに あるく なかまの わく（よゆう込み。中のキャラは幅9.5%のまま）
       buddy: { left: 0.8, bottom: 12, width: 11.4 },
       // ゴールで まつ なかまの かげ絵（10こめの マスの 左上）
-      goal: { left: 71, top: 6, width: 8 },
+      goal: { left: 70, top: 5, width: 7 },
+      friend: { left: 13, bottom: 36, width: 13 },
       nextLabel: "つぎの マップへ",
       ...extra
     };
