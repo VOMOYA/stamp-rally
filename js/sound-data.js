@@ -962,6 +962,122 @@
           ]
         }
       },
+      "girl-flora": {
+        "events": {
+          "hello": [
+            {
+              "text": "はじめまして。 おはなと おはなし できるの",
+              "file": "audio/voice/girl-flora/hello-1.mp3"
+            },
+            {
+              "text": "はりねずみと おはなばたけから きたの",
+              "file": "audio/voice/girl-flora/hello-2.mp3"
+            }
+          ],
+          "tap": [
+            {
+              "text": "おはなが ね、 きょうも いい ひって いってるわ",
+              "file": "audio/voice/girl-flora/tap-1.mp3"
+            },
+            {
+              "text": "おみず のんだ？ おはなも おみずが すきなの",
+              "file": "audio/voice/girl-flora/tap-2.mp3"
+            },
+            {
+              "text": "はりねずみは ちくちく だけど、 こころは ふわふわ",
+              "file": "audio/voice/girl-flora/tap-3.mp3"
+            }
+          ],
+          "walk": [
+            {
+              "text": "おはなに あいさつ しながら いこうね",
+              "file": "audio/voice/girl-flora/walk-1.mp3"
+            },
+            {
+              "text": "てを つないで いこうね",
+              "file": "audio/voice/girl-flora/walk-2.mp3"
+            }
+          ],
+          "wear": [
+            {
+              "text": "まあ、 おはなが さいたみたい！",
+              "file": "audio/voice/girl-flora/wear-1.mp3"
+            },
+            {
+              "text": "とっても すてき。 にあってるわ",
+              "file": "audio/voice/girl-flora/wear-2.mp3"
+            }
+          ],
+          "cheer": [
+            {
+              "text": "できたのね。 おはなも にっこり してるわ",
+              "file": "audio/voice/girl-flora/cheer-1.mp3"
+            },
+            {
+              "text": "おめでとう。 こころに おはなが さいたみたい",
+              "file": "audio/voice/girl-flora/cheer-2.mp3"
+            }
+          ]
+        }
+      },
+      "girl-nijika": {
+        "events": {
+          "hello": [
+            {
+              "text": "はじめまして…… にじの むこうから きたの",
+              "file": "audio/voice/girl-nijika/hello-1.mp3"
+            },
+            {
+              "text": "みんなを つなぐ にじを かけに きたよ",
+              "file": "audio/voice/girl-nijika/hello-2.mp3"
+            }
+          ],
+          "tap": [
+            {
+              "text": "ゆめの なかでも、 にじは みえるかな",
+              "file": "audio/voice/girl-nijika/tap-1.mp3"
+            },
+            {
+              "text": "くもの うえって、 ふかふか なんだよ",
+              "file": "audio/voice/girl-nijika/tap-2.mp3"
+            },
+            {
+              "text": "にじって、 みんなの いろで できてるの",
+              "file": "audio/voice/girl-nijika/tap-3.mp3"
+            }
+          ],
+          "walk": [
+            {
+              "text": "いっしょに あるこう。 そらまで いけそう",
+              "file": "audio/voice/girl-nijika/walk-1.mp3"
+            },
+            {
+              "text": "ペガサスと ふわっと ついて いくね",
+              "file": "audio/voice/girl-nijika/walk-2.mp3"
+            }
+          ],
+          "wear": [
+            {
+              "text": "わあ…… にじいろの ゆめ みたい",
+              "file": "audio/voice/girl-nijika/wear-1.mp3"
+            },
+            {
+              "text": "ふわふわ して、 とびたく なっちゃう",
+              "file": "audio/voice/girl-nijika/wear-2.mp3"
+            }
+          ],
+          "cheer": [
+            {
+              "text": "わあ、 そらに にじが かかったよ",
+              "file": "audio/voice/girl-nijika/cheer-1.mp3"
+            },
+            {
+              "text": "できたね。 ひかりが つながったみたい",
+              "file": "audio/voice/girl-nijika/cheer-2.mp3"
+            }
+          ]
+        }
+      },
       "pianomouse": {
         "events": {
           "hello": [
@@ -1038,6 +1154,106 @@
             {
               "text": "およぐのは とくい なんだ ぷかり",
               "file": "audio/voice/seal/tap-2.mp3"
+            }
+          ]
+        }
+      },
+      "hedgehog": {
+        "events": {
+          "hello": [
+            {
+              "text": "はじめまして。 なかよく してね ちくりん",
+              "file": "audio/voice/hedgehog/hello-1.mp3"
+            }
+          ],
+          "tap": [
+            {
+              "text": "まるまると、 ボール みたいでしょ ちくりん",
+              "file": "audio/voice/hedgehog/tap-1.mp3"
+            },
+            {
+              "text": "おはなの においが すき ちくりん",
+              "file": "audio/voice/hedgehog/tap-2.mp3"
+            }
+          ]
+        }
+      },
+      "pegasus": {
+        "events": {
+          "hello": [
+            {
+              "text": "くもの うえから きたよ！ ふぁさっ",
+              "file": "audio/voice/pegasus/hello-1.mp3"
+            }
+          ],
+          "tap": [
+            {
+              "text": "はねの おと、 きこえた？ ふぁさっ",
+              "file": "audio/voice/pegasus/tap-1.mp3"
+            },
+            {
+              "text": "そらは ひろいよ。 いっしょに とぼう ふぁさっ",
+              "file": "audio/voice/pegasus/tap-2.mp3"
+            }
+          ]
+        }
+      },
+      "parakeet": {
+        "events": {
+          "hello": [
+            {
+              "text": "ピアノの おとが きこえて、 あいに きたよ ぴぴっ",
+              "file": "audio/voice/parakeet/hello-1.mp3"
+            }
+          ],
+          "tap": [
+            {
+              "text": "ラララ、 いっしょに うたおう ぴぴっ",
+              "file": "audio/voice/parakeet/tap-1.mp3"
+            },
+            {
+              "text": "あめの おとも おんがくに きこえるの ぴぴっ",
+              "file": "audio/voice/parakeet/tap-2.mp3"
+            }
+          ]
+        }
+      },
+      "penguin": {
+        "events": {
+          "hello": [
+            {
+              "text": "ダンスの ステップが きこえて、 あいに きたよ ぺたぺた",
+              "file": "audio/voice/penguin/hello-1.mp3"
+            }
+          ],
+          "tap": [
+            {
+              "text": "いち、 に、 くるりん！ ぺたぺた",
+              "file": "audio/voice/penguin/tap-1.mp3"
+            },
+            {
+              "text": "こおりの うえでも おどれるよ ぺたぺた",
+              "file": "audio/voice/penguin/tap-2.mp3"
+            }
+          ]
+        }
+      },
+      "babydragon": {
+        "events": {
+          "hello": [
+            {
+              "text": "ククの こえが きこえて、 あいに きたよ ぽっ",
+              "file": "audio/voice/babydragon/hello-1.mp3"
+            }
+          ],
+          "tap": [
+            {
+              "text": "ほしを かぞえよう。 いち、 に、 さん ぽっ",
+              "file": "audio/voice/babydragon/tap-1.mp3"
+            },
+            {
+              "text": "ひのこが パチパチ、 かぞえきれるかな ぽっ",
+              "file": "audio/voice/babydragon/tap-2.mp3"
             }
           ]
         }
