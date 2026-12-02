@@ -156,6 +156,34 @@
               "file": "audio/voice/hero/sticker-4.mp3"
             }
           ],
+          "todoStart": [
+            {
+              "text": "おかえり！ さきに やること、 いっしょに やろう",
+              "file": "audio/voice/hero/todoStart-1.mp3"
+            },
+            {
+              "text": "やることが おわったら、 ぼうけんに しゅっぱつ！",
+              "file": "audio/voice/hero/todoStart-2.mp3"
+            },
+            {
+              "text": "ひとつずつ、 ゆっくりで いいよ",
+              "file": "audio/voice/hero/todoStart-3.mp3"
+            }
+          ],
+          "todoDone": [
+            {
+              "text": "やること ぜんぶ できたね！ さあ、 シールを あつめよう",
+              "file": "audio/voice/hero/todoDone-1.mp3"
+            },
+            {
+              "text": "ばっちり！ ぼうけんの じゅんび できたよ",
+              "file": "audio/voice/hero/todoDone-2.mp3"
+            },
+            {
+              "text": "やったあ！ まほうの ちず、 ひらこう",
+              "file": "audio/voice/hero/todoDone-3.mp3"
+            }
+          ],
           "allDone": [
             {
               "text": "ぜんぶ できたね！ きょうは おいわいだ！",

@@ -127,5 +127,5 @@
       audio = null;
     }
   });
-  window.StampCelebrate = { play, unlockAudio, chime, tone, motion };
+  window.StampCelebrate = { play, unlockAudio, chime, tone, scatter, motion };
 })();

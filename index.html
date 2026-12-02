@@ -51,6 +51,11 @@ img { max-width: 100%; }
   </div>
 
   <main id="main">
+    <section class="paper todo-lock-panel" id="todo-locked-view" aria-labelledby="todo-locked-title" hidden>
+      <h1 id="todo-locked-title" tabindex="-1" data-text="🔒 やることが おわったら あそべるよ"></h1>
+      <p id="todo-locked-count" role="status"></p>
+      <a class="map-button" href="#today" data-text="やること へ"></a>
+    </section>
     <section id="view-today" aria-label="きょう">
       <a class="summary" href="#gift">
         <div class="summary-total">
@@ -117,10 +122,21 @@ img { max-width: 100%; }
           </div>
         </section>
 
-        <section class="paper challenge-card" aria-labelledby="challenge-title">
+        <section class="paper challenge-card" aria-labelledby="today-tasks-title">
           <p class="eyebrow" id="today-date"></p>
+          <h2 id="today-tasks-title" class="sr-only" data-text="きょう"></h2>
+          <div id="todo-card" hidden>
+            <h2 id="todo-title" data-text="さきに やること"></h2>
+            <button class="map-button todo-summary" id="todo-summary" type="button" aria-controls="todo-details" aria-expanded="false" data-text="✓ やること おわり！" hidden></button>
+            <p class="character-speech" id="todo-voice" role="status" hidden></p>
+            <div class="sticker-particles" id="todo-particles" aria-hidden="true"></div>
+            <div id="todo-details">
+              <p id="todo-help" data-text="やることが おわったら シールを あつめられるよ"></p>
+              <ul class="challenge-list" id="todo-list"></ul>
+            </div>
+          </div>
           <h2 id="challenge-title"><span data-text="きょうの チャレンジ"></span> <span id="kuku-master" class="master-badge" aria-label="ククマスター" data-text="🏅" hidden></span></h2>
-          <div class="today-chips">
+          <div class="today-chips" id="today-chips">
             <a class="chip" id="kuku-chip" href="#kuku"></a>
             <button class="chip" id="test-chip" type="button" data-text="💯 100てん"></button>
             <a class="chip" id="play-chip" href="#play"></a>
@@ -224,6 +240,7 @@ img { max-width: 100%; }
   <div id="adult-tools" hidden>
     <nav class="adult-tabs" aria-label="おとなメニューの項目">
       <button class="map-button" type="button" data-adult-tab="challenges" data-text="チャレンジ"></button>
+      <button class="map-button" type="button" data-adult-tab="todos" data-text="やること"></button>
       <button class="map-button" type="button" data-adult-tab="rewards" data-text="ごほうび"></button>
       <button class="map-button" type="button" data-adult-tab="stamps" data-text="シールの修正"></button>
       <button class="map-button" type="button" data-adult-tab="games" data-text="クク・あそび"></button>
@@ -232,6 +249,79 @@ img { max-width: 100%; }
       <button class="map-button" type="button" data-adult-tab="backup" data-text="控え・その他"></button>
     </nav>
     <p class="adult-message" id="adult-message" role="status"></p>
+
+    <section id="adult-todos" aria-labelledby="adult-todos-title" hidden>
+      <h3 id="adult-todos-title" data-text="やること"></h3>
+      <div class="adult-form">
+        <h4 id="school-today"></h4>
+        <label class="field">
+          <span data-text="きょうだけ"></span>
+          <select id="school-override">
+            <option value="auto">自動</option>
+            <option value="school">学校の日</option>
+            <option value="holiday">やすみの日</option>
+          </select>
+        </label>
+        <p class="field-help" id="school-next-holiday"></p>
+      </div>
+      <ul class="adult-list" id="edit-todos"></ul>
+      <form class="adult-form" id="todo-form">
+        <h4 id="todo-form-title" data-text="やることを追加"></h4>
+        <label class="field">
+          <span data-text="名前"></span>
+          <input name="label" maxlength="60" required aria-describedby="todo-label-help">
+          <span class="field-help" id="todo-label-help" data-text="ひらがなで60字まで。ことばの間に空白を入れます。"></span>
+        </label>
+        <div class="field-row">
+          <label class="field wide-field">
+            <span data-text="絵文字"></span>
+            <input name="icon" value="⭐" maxlength="24" required>
+          </label>
+          <label class="field wide-field">
+            <span data-text="いつ"></span>
+            <select name="when">
+              <option value="school">学校のある日</option>
+              <option value="holiday">やすみの日</option>
+              <option value="everyday">まいにち</option>
+            </select>
+          </label>
+        </div>
+        <fieldset class="todo-weekdays">
+          <legend data-text="曜日"></legend>
+          <div class="adult-actions" id="todo-weekday-options"></div>
+        </fieldset>
+        <div class="adult-actions">
+          <button class="adult-primary" type="submit" data-text="保存"></button>
+          <button class="map-button" id="reset-todo" type="button" data-text="追加に戻る" hidden></button>
+        </div>
+      </form>
+      <div class="adult-form">
+        <h4 data-text="休みの期間"></h4>
+        <ul class="adult-list" id="school-breaks"></ul>
+        <form id="school-break-form">
+          <label class="field">
+            <span data-text="名前"></span>
+            <input name="label" placeholder="冬休み" required>
+          </label>
+          <div class="field-row">
+            <label class="field wide-field"><span data-text="開始日"></span><input type="date" name="from" required></label>
+            <label class="field wide-field"><span data-text="終了日"></span><input type="date" name="to" required></label>
+          </div>
+          <button class="adult-primary" type="submit" data-text="休みの期間を追加"></button>
+        </form>
+      </div>
+      <div class="adult-form">
+        <h4 data-text="しくみ"></h4>
+        <label class="field check-field">
+          <input type="checkbox" id="todo-gate">
+          <span data-text="やることが おわるまで シール集めを 止める"></span>
+        </label>
+      </div>
+      <div class="adult-form">
+        <h4 data-text="きろく（直近7日）"></h4>
+        <ul class="adult-list" id="todo-history"></ul>
+      </div>
+    </section>
 
     <section id="adult-challenges" aria-labelledby="adult-challenges-title">
       <h3 id="adult-challenges-title" data-text="チャレンジ"></h3>
@@ -547,6 +637,7 @@ img { max-width: 100%; }
 <script src="js/collection.js"></script>
 <script src="js/letters.js"></script>
 <script src="js/nakama-figure.js"></script>
+<script src="js/school-days.js"></script>
 <script src="js/logic.js"></script>
 <script src="js/store-local.js"></script>
 <script src="js/store-artifact.js"></script>

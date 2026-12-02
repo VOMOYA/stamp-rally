@@ -5,11 +5,12 @@
   const { maps, mascotImage } = commonJs ? require("./maps.js") : root.StampMaps;
   const collection = commonJs ? require("./collection.js") : root.StampCollection;
   const letters = commonJs ? require("./letters.js") : root.StampLetters;
+  const school = commonJs ? require("./school-days.js") : root.StampSchoolDays;
   const accessories = [...collection.accessories, ...collection.gemAccessories];
   const settingsDefaults = {
     pin: "", sound: true, guideName: "", catName: "",
     kukuPerDay: 2, test100: true, aiCheck: true, games: true, dressMinutes: 15, letters: true,
-    nakamaEvery: collection.nakamaEvery,
+    nakamaEvery: collection.nakamaEvery, todoGate: true,
   };
   const proofTypes = ["none", "photo", "video"];
   const gameNames = ["hide", "cards", "catch", "wand", "rhythm"];
@@ -32,6 +33,12 @@
       version: 2,
       settings: { ...settingsDefaults },
       challenges,
+      todos: [
+        ["laundry", "きゅうしょくぶくろや たいそうふくを せんたくに だす", "👕"],
+        ["homework", "しゅくだいを する", "✏️"],
+        ["tomorrow", "あしたの よういを する", "🎒"],
+      ].map(([id, label, icon], order) => ({ id, label, icon, when: "school", days: [1, 2, 3, 4, 5], active: true, order })),
+      schoolDays: { breaks: [], overrides: {} },
       rewards: [
         { id: "movie", label: "えいがを みにいく", goal: 10, givenAt: null },
         { id: "trip", label: "かぞくで りょこう", goal: 30, givenAt: null },
@@ -63,10 +70,45 @@
     && /^[ぁ-ゖゝゞァ-ヺヽヾー0-9０-９ 　]+$/u.test(value)
     && /[ぁ-ゖァ-ヺ0-9０-９]/u.test(value);
 
-  function migrate(source) {
+  const validTodoLabel = (value) => hasLabel(value) && value.length <= 60
+    && /^[ぁ-ゖゝゞー 　]+$/u.test(value);
+  const validTodoWhen = (value) => ["school", "holiday", "everyday"].includes(value);
+  const validTodoDays = (value) => Array.isArray(value)
+    && value.every((day) => Number.isInteger(day) && day >= 0 && day <= 6)
+    && new Set(value).size === value.length;
+  const validAt = (value) => typeof value === "string"
+    && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    && Number.isFinite(Date.parse(value));
+
+  function readTodos(todos) {
+    requireValid(Array.isArray(todos));
+    return todos.map((entry) => {
+      requireValid(isRecord(entry) && hasId(entry.id) && validTodoLabel(entry.label)
+        && hasLabel(entry.icon) && entry.icon.length <= 24 && validTodoWhen(entry.when)
+        && validTodoDays(entry.days) && typeof entry.active === "boolean"
+        && Number.isSafeInteger(entry.order) && entry.order >= 0);
+      return { ...entry, days: [...entry.days] };
+    });
+  }
+
+  function readSchoolDays(value, today) {
+    requireValid(isRecord(value) && Array.isArray(value.breaks) && isRecord(value.overrides));
+    const breaks = value.breaks.map((entry) => {
+      requireValid(isRecord(entry) && hasId(entry.id) && hasLabel(entry.label)
+        && validDate(entry.from) && validDate(entry.to) && entry.from <= entry.to);
+      return { ...entry };
+    });
+    requireValid(new Set(breaks.map(({ id }) => id)).size === breaks.length);
+    const overrides = Object.entries(value.overrides);
+    requireValid(overrides.every(([date, kind]) => validDate(date) && ["school", "holiday"].includes(kind)));
+    const cutoff = school.daysFrom(today, -60);
+    return { ...value, breaks, overrides: Object.fromEntries(overrides.filter(([date]) => date >= cutoff)) };
+  }
+
+  function migrate(source, today = dayString()) {
     requireValid(source && [undefined, 1, 2].includes(source.version));
     const { version, settings: savedSettings, challenges: savedChallenges,
-      rewards: savedRewards, stamps: savedStamps, ...extra } = source;
+      rewards: savedRewards, stamps: savedStamps, todos: savedTodos, schoolDays: savedSchoolDays, ...extra } = source;
     const legacy = version !== 2;
     requireValid([savedChallenges, savedRewards, savedStamps].every(Array.isArray));
     requireValid(legacy || (savedSettings && typeof savedSettings === "object" && !Array.isArray(savedSettings)));
@@ -76,8 +118,10 @@
       && typeof settings.catName === "string" && [0, 1, 2, 3].includes(settings.kukuPerDay)
       && [0, 10, 15, 20].includes(settings.dressMinutes)
       && collection.nakamaIntervals.includes(settings.nakamaEvery)
-      && ["test100", "aiCheck", "games", "letters"].every((key) => typeof settings[key] === "boolean"));
+      && ["test100", "aiCheck", "games", "letters", "todoGate"].every((key) => typeof settings[key] === "boolean"));
 
+    const todos = readTodos(savedTodos === undefined ? defaultMain().todos : savedTodos);
+    const schoolDays = readSchoolDays(savedSchoolDays === undefined ? { breaks: [], overrides: {} } : savedSchoolDays, today);
     const challenges = savedChallenges.map((entry, index) => {
       requireValid(entry && hasId(entry.id) && hasLabel(entry.label)
         && hasLabel(entry.icon) && typeof entry.active === "boolean");
@@ -115,9 +159,7 @@
         previousTime = time;
         at = new Date(time + 9 * 3600000).toISOString().slice(0, 19) + "+09:00";
       }
-      requireValid(typeof at === "string"
-        && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(at)
-        && Number.isFinite(Date.parse(at)));
+      requireValid(validAt(at));
       if (entry.proof !== undefined) {
         const { proof } = entry;
         requireValid(proof && ["photo", "video"].includes(proof.type)
@@ -130,7 +172,7 @@
       return { ...entry, id, challengeId, date, label, icon, at };
     });
 
-    for (const entries of [challenges, rewards]) {
+    for (const entries of [challenges, rewards, todos]) {
       requireValid(new Set(entries.map(({ id }) => id)).size === entries.length);
     }
     return {
@@ -138,6 +180,8 @@
       settings,
       challenges,
       rewards,
+      todos,
+      schoolDays,
       stamps: mergeStamps([], stamps),
       ...extra,
     };
@@ -206,6 +250,7 @@
       gonePhotos: {},
       dress: { date: null, sec: 0 },
       letters: {},
+      todo: {},
     };
   }
 
@@ -252,7 +297,30 @@
     return stampedAt(plaza) && mapExists(plaza.bg) ? { ...plaza, items: readPlazaItems(plaza.items) } : null;
   }
 
-  function readPlay(play) {
+  function todayTodos(main, date = dayString()) {
+    const kind = school.dayKind(date, main.schoolDays);
+    const weekday = school.weekdayOf(date);
+    return challengesInOrder(main.todos).filter((item) =>
+      item.active && item.days.includes(weekday) && (item.when === kind || item.when === "everyday"));
+  }
+
+  function todoStatus(main, play, date = dayString()) {
+    const items = todayTodos(main, date);
+    const done = new Set(play?.todo?.[date]?.done ?? []);
+    const remaining = items.filter(({ id }) => !done.has(id)).length;
+    return { items, done, remaining, locked: main.settings.todoGate && remaining > 0 };
+  }
+
+  function readTodo(todo, today) {
+    const cutoff = school.daysFrom(today, -60);
+    return Object.fromEntries(Object.entries(isRecord(todo) ? todo : {}).filter(([date, entry]) =>
+      validDate(date) && date >= cutoff && isRecord(entry) && validAt(entry.at)
+      && Array.isArray(entry.done) && entry.done.every(hasId))
+      .map(([date, { done, at, checkedAt }]) => [date, { done: [...new Set(done)].sort(), at,
+        ...(validAt(checkedAt) ? { checkedAt } : {}) }]));
+  }
+
+  function readPlay(play, today = dayString()) {
     const defaults = defaultPlay();
     const kuku = play?.kuku;
     const games = play?.games;
@@ -276,6 +344,7 @@
         bonus: counter(games?.bonus),
         best: Object.fromEntries(Object.entries(games?.best ?? {}).filter(([, value]) => nonnegative(value))),
       },
+      todo: readTodo(play?.todo, today),
       pending: Array.isArray(play?.pending) ? play.pending.filter((entry) =>
         entry && hasId(entry.id) && hasId(entry.challengeId) && validDate(entry.date)
         && typeof entry.at === "string" && Number.isFinite(Date.parse(entry.at))
@@ -329,14 +398,14 @@
     }));
   }
 
-  function mergePlay(first, second, stamps = []) {
+  function mergePlay(first, second, stamps = [], today = dayString()) {
     // A full reset starts a new era. The newer era replaces everything from before it,
     // so an old device cannot bring back cleared progress.
     // ただし、子どもが付けた なまえ（names）は リセットでも消さない。
     const eraFirst = revision(first?.eraAt);
     const eraSecond = revision(second?.eraAt);
-    const a = readPlay(eraFirst < eraSecond ? second : first);
-    const b = readPlay(eraFirst > eraSecond ? first : second);
+    const a = readPlay(eraFirst < eraSecond ? second : first, today);
+    const b = readPlay(eraFirst > eraSecond ? first : second, today);
     const lookA = revision(a.lookAt);
     const lookB = revision(b.lookAt);
     const lookDefaults = defaultPlay().look;
@@ -378,6 +447,7 @@
     result.names = eraFirst === eraSecond ? mergeStamped(a.names, b.names)
       : mergeStamped(readNames(first?.names), readNames(second?.names));
     result.wear = mergeStamped(a.wear, b.wear);
+    result.todo = mergeStamped(a.todo, b.todo);
     const selections = (play) => Object.fromEntries(Object.entries(play.picks).map(([number, id]) =>
       [number, { id, at: play.pickAt[number] ?? "" }]));
     const picks = mergeStamped(selections(a), selections(b));
@@ -891,7 +961,8 @@
     defaultMain, dayString, validDate, validGoal, validPin, migrate, mergeStamps, splitData,
     challengesInOrder, activeChallenge, remainingForDay, makeStamp, rewardsInOrder, nextReward, validThanksNote,
     mapPage, pageForStamp, bookMaps, rectangleClearance, mascotClearance, createPinGate,
-    specialChallenge, proofTypes, defaultPlay, mergePlay, pendingKey, unlockedItems, newDeliveries,
+    specialChallenge, proofTypes, defaultPlay, readPlay, mergePlay, pendingKey, unlockedItems, newDeliveries,
+    todayTodos, todoStatus, validTodoLabel, validTodoWhen, validTodoDays,
     kukuTreasures, availableLook, equippedLook, gameNames, gameTurns, stampsOnDay,
     validName, wearSlots, findNakama, findAccessory, nakamaArrival, chestArrival, chests, chestAt, goalNakama,
     ownedNakama, waitingNakama, nextNakama, ownedAccessories, equippedWear, canWear, nameable, givenName, displayName,

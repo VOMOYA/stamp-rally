@@ -1036,3 +1036,47 @@ a.celebration-skip {
   .dress-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .action-toast { bottom: calc(66px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* やること */
+#todo-card { position: relative; overflow: clip; }
+#todo-help { margin-block-end: 9px; color: var(--purple-deep); font-size: 16px; }
+#todo-voice { margin-block-end: 8px; }
+#todo-list { margin: 0; padding: 0; }
+.todo-item { width: 100%; min-height: 60px; color: var(--ink); text-align: start; }
+.todo-item:hover { border-color: var(--purple); }
+.todo-item:focus-visible, .todo-summary:focus-visible { outline-offset: -3px; }
+.todo-item[aria-pressed="true"] { background: var(--done); color: var(--done-ink); }
+.todo-mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--purple-line);
+  border-radius: 50%;
+  background: var(--paper);
+  font-size: 23px;
+  font-weight: 900;
+}
+.todo-item[aria-pressed="true"] .todo-mark { border-color: var(--done-ink); }
+.todo-summary { width: 100%; margin-block-end: 5px; }
+#todo-summary[aria-expanded="true"] { margin-block-end: 9px; }
+.todo-tab-lock {
+  position: absolute;
+  inset: 0 0 auto auto;
+  padding: 1px 3px;
+  border-radius: 8px;
+  background: var(--paper);
+  font-size: 14px;
+  line-height: 1.1;
+}
+.todo-lock-panel { margin-block: 12px; text-align: center; }
+.todo-lock-panel h1 { font-size: clamp(21px, 4vw, 28px); }
+.todo-lock-panel p { margin-block: 5px 12px; }
+.todo-lock-panel a { display: inline-grid; place-items: center; padding-inline: 14px; }
+.todo-weekdays { min-width: 0; margin: 0; padding: 0; border: 0; }
+.todo-weekdays .map-button[aria-pressed="true"] { background: var(--purple); color: var(--white); }
+#school-break-form { display: grid; width: 100%; gap: 9px; justify-items: start; }
+#school-break-form > .field { width: 100%; }
+@media (max-width: 900px) {
+  .has-todo-lock .challenge-card { grid-row: 1; }
+}

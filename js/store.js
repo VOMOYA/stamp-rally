@@ -107,6 +107,7 @@
 
   function addStamp(id, date, allowInactive, now = new Date(), byChild = false) {
     return mutate(async (source, { main, stamps, play }) => {
+      if (byChild && logic.todoStatus(main, play, date).locked) return null;
       const challenge = main.challenges.find((entry) => entry.id === id && (logic.activeChallenge(entry) || allowInactive));
       if (!challenge || (!allowInactive && challenge.proof !== "none")) return null;
       if (challenge.graduatedOn && date > challenge.graduatedOn) return null;
@@ -190,15 +191,19 @@
     });
   }
 
-  async function moveChallenge(id, step) {
+  function moveOrdered(key, id, step) {
     return updateMain((main) => {
-      const challenges = logic.challengesInOrder(main.challenges);
-      const index = challenges.findIndex((entry) => entry.id === id);
+      const items = logic.challengesInOrder(main[key]);
+      const index = items.findIndex((entry) => entry.id === id);
       const target = index + step;
-      if (index === -1 || target < 0 || target >= challenges.length || Math.abs(step) !== 1) return null;
-      [challenges[index], challenges[target]] = [challenges[target], challenges[index]];
-      return { ...main, challenges: challenges.map((entry, order) => ({ ...entry, order })) };
+      if (index === -1 || target < 0 || target >= items.length || Math.abs(step) !== 1) return null;
+      [items[index], items[target]] = [items[target], items[index]];
+      return { ...main, [key]: items.map((entry, order) => ({ ...entry, order })) };
     });
+  }
+
+  function moveChallenge(id, step) {
+    return moveOrdered("challenges", id, step);
   }
 
   function setGraduated(id, graduated, now = new Date()) {
@@ -208,6 +213,71 @@
         ? { ...challenge, graduatedOn: graduated ? challenge.graduatedOn ?? logic.dayString(now) : null }
         : challenge) };
     });
+  }
+
+  function setTodoDone(id, checked, now = new Date()) {
+    return mutate(async (source, { main, play, stamps }) => {
+      const date = logic.dayString(now);
+      const { items, done } = logic.todoStatus(main, play, date);
+      if (typeof checked !== "boolean" || !items.some((item) => item.id === id)) return false;
+      if (done.has(id) === checked) return { completed: false };
+      if (checked) done.add(id);
+      else done.delete(id);
+      const previous = play.todo[date];
+      const at = nextRevision(previous?.at, now);
+      const checkedAt = checked ? at : previous?.checkedAt ?? previous?.at;
+      const next = await writePlay(source, { ...play, todo: { ...play.todo, [date]: { done: [...done], at, checkedAt } } }, stamps);
+      return { completed: checked && next.todo[date]?.at === at && logic.todoStatus(main, next, date).remaining === 0 };
+    });
+  }
+
+  function saveTodo({ id, label, icon, when, days, active }) {
+    const name = typeof label === "string" ? label.normalize("NFC").trim() : "";
+    const symbol = typeof icon === "string" ? icon.trim() : "";
+    if (!logic.validTodoLabel(name) || !symbol || symbol.length > 24
+      || !logic.validTodoWhen(when) || !logic.validTodoDays(days) || typeof active !== "boolean") return false;
+    return updateMain((main) => {
+      const existing = main.todos.find((item) => item.id === id);
+      if (id && !existing) return null;
+      const order = existing?.order ?? Math.max(-1, ...main.todos.map((item) => item.order)) + 1;
+      const entry = { ...existing, id: id || newId(), label: name, icon: symbol, when, days, active, order };
+      const todos = existing ? main.todos.map((item) => item.id === id ? entry : item) : [...main.todos, entry];
+      return { ...main, todos };
+    });
+  }
+
+  function moveTodo(id, step) {
+    return moveOrdered("todos", id, step);
+  }
+
+  function deleteTodo(id) {
+    return updateMain((main) => main.todos.some((item) => item.id === id)
+      ? { ...main, todos: main.todos.filter((item) => item.id !== id) } : null);
+  }
+
+  function setSchoolDay(kind, now = new Date()) {
+    if (kind !== "auto" && !["school", "holiday"].includes(kind)) return false;
+    const date = logic.dayString(now);
+    return updateMain((main) => {
+      const overrides = { ...main.schoolDays.overrides };
+      if (kind === "auto") delete overrides[date];
+      else overrides[date] = kind;
+      return { ...main, schoolDays: { ...main.schoolDays, overrides } };
+    });
+  }
+
+  function addSchoolBreak({ label, from, to }) {
+    const name = typeof label === "string" ? label.trim() : "";
+    if (!name || !logic.validDate(from) || !logic.validDate(to) || from > to) return false;
+    return updateMain((main) => ({
+      ...main, schoolDays: { ...main.schoolDays, breaks: [...main.schoolDays.breaks, { id: newId(), label: name, from, to }] },
+    }));
+  }
+
+  function deleteSchoolBreak(id) {
+    return updateMain((main) => main.schoolDays.breaks.some((entry) => entry.id === id)
+      ? { ...main, schoolDays: { ...main.schoolDays, breaks: main.schoolDays.breaks.filter((entry) => entry.id !== id) } }
+      : null);
   }
 
   async function saveReward({ id, label, goal }) {
@@ -402,6 +472,7 @@
       const previous = play.kuku;
       const kuku = { ...previous, level: [...previous.level], best: [...previous.best] };
       const empty = { stamp: null, newGem: false, newCrown: false };
+      if (logic.todoStatus(main, play, date).locked) return empty;
       let firstClear = false;
       let stage;
       if (review) {
@@ -462,7 +533,8 @@
   function startGame(name, now = new Date()) {
     return mutate(async (source, { main, play, stamps }) => {
       const date = logic.dayString(now);
-      if (!main.settings.games || !logic.gameNames.includes(name) || !logic.gameTurns(stamps, play.games, date)) return false;
+      if (!main.settings.games || !logic.gameNames.includes(name) || !logic.gameTurns(stamps, play.games, date)
+        || logic.todoStatus(main, play, date).locked) return false;
       const games = gamesOnDate(play.games, date);
       await writePlay(source, { ...play, games: { ...games, used: games.used + 1 } }, stamps);
       return true;
@@ -511,7 +583,7 @@
       const allowed = isTest ? main.settings.test100 && type === "photo"
         : logic.activeChallenge(challenge) && challenge.proof === type && ["photo", "video"].includes(type);
       const result = (status, stamp = null) => ({ status, stamp });
-      if (!allowed || (type === "video" && seconds !== null && (!Number.isFinite(seconds) || seconds < 20))) {
+      if (logic.todoStatus(main, play, date).locked || !allowed || (type === "video" && seconds !== null && (!Number.isFinite(seconds) || seconds < 20))) {
         return result("limit");
       }
       if (signature && play.sent.includes(signature)) return result("duplicate");
@@ -688,6 +760,7 @@
   root.StampStore = Object.freeze({
     load, complete, addPastStamp, giveThanks, deleteStamp, saveChallenge, moveChallenge, setGraduated,
     saveReward, giveReward, deleteReward, saveSettings, exportData, importData, subscribe,
+    setTodoDone, saveTodo, moveTodo, deleteTodo, setSchoolDay, addSchoolBreak, deleteSchoolBreak,
     setLook, markSeen, setName, setWear, pickChest, nudgeWear, savePlaza, takePhoto, deletePhoto, addDressTime,
     kukuClear, startGame, gameResult, adjustGames, resetKuku,
     resetAll, resetBackup, undoReset,

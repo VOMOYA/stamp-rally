@@ -1,7 +1,7 @@
 (function (root) {
   "use strict";
 
-  const heroEvents = "greet greet-morning greet-afternoon greet-noon greet-evening greet-day greet-night sticker allDone present friend outfit gameStart gameClear gameTry kukuStart kukuClear kukuMiss photo mapNext".split(" ");
+  const heroEvents = "greet greet-morning greet-afternoon greet-noon greet-evening greet-day greet-night sticker allDone todoStart todoDone present friend outfit gameStart gameClear gameTry kukuStart kukuClear kukuMiss photo mapNext".split(" ");
   const girlEvents = ["hello", "tap", "walk", "wear", "cheer"];
   const animalEvents = ["hello", "tap"];
   const musicKeys = ["today", "nakama", "book", "kuku", "game-hide", "game-cards", "game-catch", "game-wand"];

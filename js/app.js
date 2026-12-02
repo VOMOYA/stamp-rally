@@ -3,6 +3,7 @@
 
   const store = window.StampStore;
   const logic = window.StampLogic;
+  const school = window.StampSchoolDays;
   const collection = window.StampCollection;
   const figures = window.StampNakamaFigure;
   const views = window.StampViews;
@@ -26,6 +27,16 @@
   let undoTimer;
   let previousProofState;
   let greetingDay;
+  let todoDay;
+  let todoExpanded = false;
+  let todoBusy = false;
+  let todoStartLine;
+  let todoDoneLine;
+  let todoCelebrationTimer;
+  let lockedRoute;
+  let routeSound;
+  const todoStartText = "おかえり！ さきに やること、 いっしょに やろう";
+  const todoDoneText = "やること ぜんぶ できたね！ さあ、 シールを あつめよう";
   let guideVoice = "";
   const scenes = { today: "today", gift: "today", book: "book", dress: "nakama", kuku: "kuku", plaza: "plaza", photos: "photos" };
   const volumeKeys = ["bgmVolume", "voiceVolume", "sfxVolume"];
@@ -258,7 +269,7 @@
   }
 
   function openProof(challenge) {
-    if (!state || changing) return;
+    if (!state || changing || logic.todoStatus(state, state.play).locked) return;
     const dialog = byId("proof-dialog");
     if (dialog.open) return;
     views.proof.render(byId("proof-content"), { ...state, proofChallenge: challenge });
@@ -282,13 +293,17 @@
     say("test-chip", waiting.length ? "⏳ 100てん" : "💯 100てん");
   }
 
-  function renderChallenges() {
+  function renderChallenges(locked = false) {
     say("today-date", kidDate(day, true));
     const gift = state.stamps.find(({ challengeId, date }) => challengeId === "thanks" && date === day);
     byId("today-thanks").hidden = !gift;
     const giftNote = gift && logic.validThanksNote(gift.note) ? gift.note : "";
     if (byId("today-thanks-note").textContent !== giftNote) say("today-thanks-note", giftNote);
     const list = byId("challenge-list");
+    if (locked) {
+      list.replaceChildren();
+      return;
+    }
     const focused = document.activeElement?.closest("[data-challenge]");
     const challenges = activeChallenges();
     list.classList.toggle("is-compact", challenges.length >= 6);
@@ -438,12 +453,109 @@
     byId("gift-given").replaceChildren(...given);
   }
 
+  function startTodoVoice() {
+    if (todoStartLine || document.hidden || byId("adult-menu").open) return;
+    todoStartLine = sound.select("hero", "todoStart", todoStartText);
+    greetingDay = day;
+    try {
+      const key = "stamp-rally-todo-start-day";
+      if (localStorage.getItem(key) === day) return;
+      localStorage.setItem(key, day);
+    } catch {}
+    if (todoStartLine.file) sound.voice(todoStartLine);
+  }
+
+  function renderTodos({ items, done, remaining, locked }) {
+    if (todoDay !== day) {
+      todoDay = day;
+      todoExpanded = false;
+      todoStartLine = null;
+      todoDoneLine = null;
+      byId("todo-particles").replaceChildren();
+    }
+    const finished = items.length > 0 && remaining === 0;
+    if (!finished) todoDoneLine = null;
+    if (locked) startTodoVoice();
+    byId("todo-card").hidden = items.length === 0;
+    byId("todo-title").hidden = finished;
+    byId("todo-summary").hidden = !finished;
+    byId("todo-summary").setAttribute("aria-expanded", String(finished && todoExpanded));
+    byId("todo-details").hidden = finished && !todoExpanded;
+    byId("todo-help").hidden = !locked;
+    showVoice("todo-voice", locked ? todoStartLine?.text ?? todoStartText : todoDoneLine?.text ?? "");
+
+    const list = byId("todo-list");
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset.todo : null;
+    list.replaceChildren(...items.map(({ id, label, icon }) => {
+      const checked = done.has(id);
+      const row = button("challenge-item todo-item", "", () => setTodo(id, !checked));
+      row.dataset.todo = id;
+      row.setAttribute("aria-pressed", String(checked));
+      const symbol = element("span", "challenge-icon", icon);
+      const mark = element("span", "todo-mark", checked ? "✓" : "");
+      symbol.setAttribute("aria-hidden", "true");
+      mark.setAttribute("aria-hidden", "true");
+      row.append(symbol, element("span", "challenge-label", label), mark);
+      const item = element("li");
+      item.append(row);
+      return item;
+    }));
+    if (focused) focusTodo(focused);
+  }
+
+  function focusTodo(id) {
+    const controls = [...byId("todo-list").querySelectorAll("button")];
+    const target = byId("todo-details").hidden ? byId("todo-summary")
+      : controls.find((control) => control.dataset.todo === id) ?? controls[0];
+    target?.focus({ preventScroll: true });
+  }
+
+  async function setTodo(id, checked) {
+    if (todoBusy || changing) return;
+    todoBusy = true;
+    const date = day;
+    try {
+      if (checked && state.settings.sound) celebration.unlockAudio();
+      const result = await store.setTodoDone(id, checked);
+      if (result?.completed && date === logic.dayString()) {
+        todoExpanded = false;
+        todoDoneLine = sound.select("hero", "todoDone", todoDoneText);
+      }
+      await refresh();
+      if (route !== "today" || day !== date || !result) return;
+      focusTodo(id);
+      if (checked) celebration.tone(659.25, .12);
+      if (result.completed && todoDoneLine) {
+        sound.playJingle("allDone", () => celebration.chime(false));
+        if (todoDoneLine.file) sound.voice(todoDoneLine);
+        if (!celebration.motion.matches) celebration.scatter(byId("todo-particles"), 12);
+        clearTimeout(todoCelebrationTimer);
+        todoCelebrationTimer = setTimeout(() => {
+          todoDoneLine = null;
+          byId("todo-particles").replaceChildren();
+          if (route === "today" && day === date && !logic.todoStatus(state, state.play, day).locked) showVoice("todo-voice", "");
+        }, 4000);
+      }
+    } catch {
+      say("announcement", "やることを きろく できなかったよ。もういちど ためしてね");
+    } finally {
+      todoBusy = false;
+    }
+  }
+
   function renderToday() {
-    greetToday();
+    const status = logic.todoStatus(state, state.play, day);
+    if (!status.locked) greetToday();
     renderSummary();
     renderMap();
+    byId("view-today").classList.toggle("has-todo-lock", status.locked);
+    renderTodos(status);
     renderChips();
-    renderChallenges();
+    byId("today-chips").hidden = status.locked;
+    byId("challenge-title").hidden = status.locked;
+    byId("challenge-list").hidden = status.locked;
+    if (status.locked && byId("proof-dialog").open) byId("proof-dialog").close();
+    renderChallenges(status.locked);
   }
 
   const viewsByRoute = new Map([...document.querySelectorAll("main > section[id^='view-']")]
@@ -456,9 +568,16 @@
   });
 
   function trackDress() {
-    const activity = byId("adult-menu").open ? null
+    const activity = byId("adult-menu").open || lockedRoute ? null
       : route === "plaza" ? "plaza" : route === "dress" ? views.dress.timed() : null;
     return window.StampDressTime.track(activity, state);
+  }
+
+  function updateRouteSound() {
+    const key = adult.open ? "adult" : lockedRoute ? "locked" : route;
+    if (routeSound === key) return;
+    routeSound = key;
+    sound.setScene(scenes[key] ?? null);
   }
 
   function render() {
@@ -472,9 +591,23 @@
     }[state.issue] ?? "");
     byId("dress-dot").hidden = !logic.newDeliveries(state.stamps.length, state.play, state.stamps,
       every(), state.challenges).length && !welcomeWaiting();
-    if (route !== "dress") trackDress();
-    const view = viewsByRoute.get(route);
-    views[route].render(view.querySelector(".view-content") ?? view, state);
+    const { locked, remaining } = logic.todoStatus(state, state.play, day);
+    const blocked = locked && route !== "today";
+    if (blocked && lockedRoute !== route) views[route].leave();
+    lockedRoute = blocked ? route : null;
+    for (const [name, view] of viewsByRoute) view.hidden = blocked || name !== route;
+    byId("todo-locked-view").hidden = !blocked;
+    if (blocked) say("todo-locked-count", `あと ${remaining}こ`);
+    for (const link of document.querySelectorAll(".site-nav a:not([data-route='today'])")) {
+      link.querySelector(".todo-tab-lock").hidden = !locked;
+    }
+    byId("dress-dot").hidden ||= locked;
+    updateRouteSound();
+    if (route !== "dress" || blocked) trackDress();
+    if (!blocked) {
+      const view = viewsByRoute.get(route);
+      views[route].render(view.querySelector(".view-content") ?? view, state);
+    }
     renderAdult();
     if (previousProofState !== state) {
       const previous = previousProofState;
@@ -495,19 +628,20 @@
     route = viewsByRoute.has(next) ? next : "today";
     if (next !== route) history.replaceState(null, "", "#today");
     if (route === previous) return;
-    if (previous) views[previous].leave();
+    if (previous && !lockedRoute) views[previous].leave();
+    lockedRoute = null;
     guideVoice = "";
-    sound.setScene(byId("adult-menu").open ? null : scenes[route]);
-    for (const [name, view] of viewsByRoute) view.hidden = name !== route;
+    byId("todo-particles").replaceChildren();
     document.querySelectorAll("[data-route]").forEach((link) => {
       if (link.dataset.route === route) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
     render();
-    if (previous) {
+    if (previous && state) {
       window.scrollTo(0, 0);
-      const title = route === "today" ? "map-location" : route + "-title";
-      if (route !== "today" || bookOpenedMap) byId(title).focus({ preventScroll: true });
+      const title = lockedRoute ? "todo-locked-title" : route === "today" ? "map-location" : route + "-title";
+      if (route === "today" && logic.todoStatus(state, state.play, day).locked) focusTodo();
+      else if (route !== "today" || bookOpenedMap) byId(title).focus({ preventScroll: true });
       bookOpenedMap = false;
     }
   }
@@ -691,6 +825,18 @@
 
   const adult = byId("adult-menu");
   const pinForm = byId("pin-form");
+  const todoForm = byId("todo-form");
+  const breakForm = byId("school-break-form");
+  const adultWeekdays = ["日", "月", "火", "水", "木", "金", "土"];
+  const todoWhen = { school: "学校のある日", holiday: "やすみの日", everyday: "まいにち" };
+  const weekdayControls = adultWeekdays.map((label) => {
+    const control = button("map-button", label, () => {
+      control.setAttribute("aria-pressed", String(control.getAttribute("aria-pressed") !== "true"));
+    });
+    control.setAttribute("aria-label", label + "曜日");
+    return control;
+  });
+  byId("todo-weekday-options").append(...weekdayControls);
   const challengeForm = byId("challenge-form");
   const rewardForm = byId("reward-form");
   const pastForm = byId("past-stamp-form");
@@ -706,6 +852,7 @@
   let pinTimer;
   let editingChallenge;
   let editingReward;
+  let editingTodo;
 
   function updatePinWait() {
     const seconds = pinGate.wait();
@@ -742,12 +889,11 @@
     preparePin();
     adult.showModal();
     trackDress();
-    sound.setScene(null);
+    updateRouteSound();
     pinForm.elements.pin.focus();
   }
 
   function resetAdult() {
-    sound.setScene(scenes[route]);
     adultUnlocked = false;
     clearInterval(pinTimer);
     pinForm.reset();
@@ -765,6 +911,8 @@
     byId("adult-tools").hidden = false;
     editChallenge();
     editReward();
+    editTodo();
+    breakForm.reset();
     pastForm.reset();
     thanksForm.reset();
     pastForm.elements.date.value = logic.dayString();
@@ -821,6 +969,92 @@
       challengeForm.elements.active.checked = challenge.active;
       challengeForm.elements.label.focus();
     }
+  }
+
+  function editTodo(item) {
+    editingTodo = item?.id;
+    todoForm.reset();
+    say("todo-form-title", item ? "やることを変更" : "やることを追加");
+    byId("reset-todo").hidden = !item;
+    const days = item?.days ?? [1, 2, 3, 4, 5];
+    weekdayControls.forEach((control, index) => control.setAttribute("aria-pressed", String(days.includes(index))));
+    if (item) {
+      todoForm.elements.label.value = item.label;
+      todoForm.elements.icon.value = item.icon;
+      todoForm.elements.when.value = item.when;
+      todoForm.elements.label.focus();
+    }
+  }
+
+  function schoolDate(date) {
+    const [, month, dayOfMonth] = date.split("-");
+    return Number(month) + "月" + Number(dayOfMonth) + "日（" + adultWeekdays[school.weekdayOf(date)] + "）";
+  }
+
+  function renderAdultTodos() {
+    const override = state.schoolDays.overrides[day] ?? "auto";
+    const kind = school.dayKind(day, state.schoolDays);
+    byId("school-override").value = override;
+    byId("todo-gate").checked = state.settings.todoGate;
+    say("school-today", "きょう " + schoolDate(day) + "は " + todoWhen[kind] + (override === "auto" ? "（自動）" : "（きょうだけ）"));
+    const next = school.nextHoliday(day);
+    say("school-next-holiday", "つぎの祝日：" + schoolDate(next.date) + " " + next.name);
+
+    const items = logic.challengesInOrder(state.todos);
+    byId("edit-todos").replaceChildren(...items.map((item, index) => {
+      const move = (step, text) => {
+        const control = button("map-button", text, async () => {
+          if (await adultAction(() => store.moveTodo(item.id, step), "並び順を保存しました。")) {
+            const row = [...byId("edit-todos").children].find((entry) => entry.dataset.todoId === item.id);
+            (row?.querySelector("[data-step='" + step + "']:enabled") ?? row?.querySelector("button"))?.focus();
+          }
+        });
+        control.dataset.step = step;
+        control.disabled = index + step < 0 || index + step >= items.length;
+        control.setAttribute("aria-label", item.label + "を" + text);
+        return control;
+      };
+      const edit = button("map-button", "変更", () => editTodo(item));
+      const active = button("map-button", item.active ? "やすむ" : "つかう", () =>
+        adultAction(() => store.saveTodo({ ...item, active: !item.active }), "表示の設定を保存しました。"));
+      const remove = button("map-button", "けす", async () => {
+        if (await askConfirmation("「" + item.label + "」を削除しますか？", "削除")
+          && await adultAction(() => store.deleteTodo(item.id), "やることを削除しました。") && editingTodo === item.id) editTodo();
+      });
+      const days = adultWeekdays.filter((_, i) => item.days.includes(i)).join("・") || "曜日なし";
+      const detail = todoWhen[item.when] + "／" + days + (item.active ? "" : "／お休み");
+      const row = adultRow(item.icon + " " + item.label, detail, [edit, move(-1, "上へ"), move(1, "下へ"), active, remove]);
+      row.dataset.todoId = item.id;
+      return row;
+    }));
+    const breaks = [...state.schoolDays.breaks].sort((a, b) => a.from.localeCompare(b.from));
+    byId("school-breaks").replaceChildren(...breaks.map(({ id, label, from, to }) => {
+      const remove = button("map-button", "けす", async () => {
+        if (await askConfirmation("「" + label + "」を削除しますか？", "削除")) {
+          await adultAction(() => store.deleteSchoolBreak(id), "休みの期間を削除しました。");
+        }
+      });
+      return adultRow(label, from + " ～ " + to, [remove]);
+    }));
+    byId("todo-history").replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+      const date = school.daysFrom(day, -index);
+      const { items, remaining } = logic.todoStatus(state, state.play, date);
+      const entry = state.play.todo[date];
+      const at = entry?.checkedAt ?? (entry?.done.length ? entry.at : null);
+      const time = at ? new Date(at).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) : "—";
+      return adultRow(schoolDate(date) + " " + todoWhen[school.dayKind(date, state.schoolDays)],
+        "✓ " + (items.length - remaining) + "/" + items.length + "　最後の ✓ " + time, []);
+    }));
+  }
+
+  async function submitTodo(event) {
+    event.preventDefault();
+    const { label, icon, when } = todoForm.elements;
+    const days = weekdayControls.flatMap((control, index) => control.getAttribute("aria-pressed") === "true" ? [index] : []);
+    const active = state.todos.find(({ id }) => id === editingTodo)?.active ?? true;
+    if (await adultAction(() => store.saveTodo({
+      id: editingTodo, label: label.value, icon: icon.value, when: when.value, days, active,
+    }), "やることを保存しました。", "名前はひらがなで60字まで。絵文字と曜日の設定もご確認ください。")) editTodo();
   }
 
   function editReward(reward) {
@@ -1078,6 +1312,7 @@
   function renderAdult() {
     if (!adult.open || !adultUnlocked) return;
     if (adultTab === "challenges") renderAdultChallenges();
+    if (adultTab === "todos") renderAdultTodos();
     if (adultTab === "rewards") renderAdultRewards();
     if (adultTab === "stamps") renderAdultStamps();
     if (adultTab === "games") renderAdultGames();
@@ -1190,6 +1425,18 @@
   pinForm.addEventListener("submit", submitPin);
   for (const tab of adultTabs) tab.addEventListener("click", () => selectAdultTab(tab.dataset.adultTab));
   challengeForm.addEventListener("submit", submitChallenge);
+  todoForm.addEventListener("submit", submitTodo);
+  byId("reset-todo").addEventListener("click", () => editTodo());
+  byId("school-override").addEventListener("change", (event) =>
+    adultAction(() => store.setSchoolDay(event.target.value), "きょうだけの設定を保存しました。"));
+  byId("todo-gate").addEventListener("change", (event) =>
+    adultAction(() => store.saveSettings({ todoGate: event.target.checked }), "しくみの設定を保存しました。"));
+  breakForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const { label, from, to } = breakForm.elements;
+    if (await adultAction(() => store.addSchoolBreak({ label: label.value, from: from.value, to: to.value }),
+      "休みの期間を追加しました。", "名前を入力し、終了日を開始日以降にしてください。")) breakForm.reset();
+  });
   rewardForm.addEventListener("submit", submitReward);
   pastForm.addEventListener("submit", submitPastStamp);
   thanksForm.addEventListener("submit", async (event) => {
@@ -1277,6 +1524,18 @@
 
   function refreshDay() {
     if (state && (day !== logic.dayString() || (route === "today" && greetingDay !== day && !document.hidden))) render();
+  }
+
+  byId("todo-summary").addEventListener("click", () => {
+    todoExpanded = !todoExpanded;
+    renderTodos(logic.todoStatus(state, state.play, day));
+  });
+  for (const link of document.querySelectorAll(".site-nav a:not([data-route='today'])")) {
+    const badge = element("span", "todo-tab-lock", "🔒");
+    badge.hidden = true;
+    badge.setAttribute("role", "img");
+    badge.setAttribute("aria-label", "かぎ");
+    link.append(badge);
   }
 
   byId("previous-map").addEventListener("click", () => changeMap(-1));

@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "stamp-rally-20261202103413";
+const CACHE = "stamp-rally-20261202144451";
 const FILES = [
   "./",
   "acc-angelwings.webp",
@@ -242,6 +242,12 @@ const FILES = [
   "audio/voice/hero/sticker-2.mp3",
   "audio/voice/hero/sticker-3.mp3",
   "audio/voice/hero/sticker-4.mp3",
+  "audio/voice/hero/todoDone-1.mp3",
+  "audio/voice/hero/todoDone-2.mp3",
+  "audio/voice/hero/todoDone-3.mp3",
+  "audio/voice/hero/todoStart-1.mp3",
+  "audio/voice/hero/todoStart-2.mp3",
+  "audio/voice/hero/todoStart-3.mp3",
   "audio/voice/kitten/hello-1.mp3",
   "audio/voice/kitten/tap-1.mp3",
   "audio/voice/kitten/tap-2.mp3",
@@ -309,6 +315,7 @@ const FILES = [
   "js/play.js",
   "js/plaza.js",
   "js/proof.js",
+  "js/school-days.js",
   "js/sound-data.js",
   "js/sound.js",
   "js/store-artifact.js",
